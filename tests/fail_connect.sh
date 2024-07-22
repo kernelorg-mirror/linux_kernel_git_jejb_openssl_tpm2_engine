@@ -15,7 +15,6 @@ if [ $? -ne 1 ]; then
 fi
 cat tmp.txt
 if [ "$TSSTYPE" = "IBM" ]; then
-    grep -q 'TPM2_ReadPublic failed' tmp.txt || exit 1
     grep -q TSS_RC_NO_CONNECTION tmp.txt || exit 1
 else
     grep -q 'Failed to connect' tmp.txt || exit 1
@@ -59,7 +58,6 @@ if [ $? -ne 1 ]; then
 fi
 cat tmp.txt
 if [ "$TSSTYPE" = "IBM" ]; then
-    grep -q 'TPM2_StartAuthSession failed' tmp.txt || exit 1
     grep -q TSS_RC_NO_CONNECTION tmp.txt || exit 1
 else
     grep -q 'Failed to connect' tmp.txt || exit 1

@@ -51,6 +51,8 @@ static struct {
 	{ NULL, 0 }
 };
 
+static NAME_2B tpm2_null_name;
+
 #define		MAX_TPM_PCRS	24
 const int	MAX_TPM_PCRS_ARRAY = (MAX_TPM_PCRS + 7)/8;
 
@@ -1028,8 +1030,26 @@ static TPM_RC _get_session_internal(TSS_CONTEXT *tssContext,
 	symmetric.keyBits.aes = 128;
 	symmetric.mode.aes = TPM_ALG_CFB;
 
-	if (sh == TPM_RH_NULL)
-		tpm2_load_srk(tssContext, &sh, NULL, NULL, sh, TPM2_LOADABLE);
+	if (sh == TPM_RH_NULL) {
+		TPM2B_PUBLIC pub;
+		NAME_2B name;
+
+		rc = tpm2_load_srk(tssContext, &sh, NULL, &pub, sh,
+				   TPM2_LOADABLE);
+		if (rc)
+			return rc;
+
+		tpm2_ObjectPublic_GetName(&name, &pub.publicArea);
+		if (memcmp(tpm2_null_name.name, name.name,
+			   tpm2_null_name.size) != 0) {
+			rc = NOT_TPM_ERROR;
+			fprintf(stderr, "NULL name mismatch\n");
+		}
+		if (rc) {
+			tpm2_FlushContext(tssContext, sh);
+			return rc;
+		}
+	}
 	rc = tpm2_StartAuthSession(tssContext, sh, bind,
 				   sessionType, &symmetric,
 				   name_alg, handle, auth);
@@ -3398,6 +3418,76 @@ void tpm2_get_hexname(char hexname[MAX_HEXNAME], TPM2B_PUBLIC *pub)
 
 	tpm2_ObjectPublic_GetName(&n, &pub->publicArea);
 	bin2hex(hexname, (unsigned char *)n.name, n.size);
+}
+
+TPM_RC tpm2_put_hexname(NAME_2B *name, char hexname[MAX_HEXNAME])
+{
+	unsigned int alg = 0;
+	int len, i;
+
+	if (hexname[0] != '0' && hexname[1] != '0')
+		return NOT_TPM_ERROR;
+
+	sscanf(&hexname[2], "%02x", &alg);
+	len = TSS_GetDigestSize(alg);
+	if (len == 0)
+		return NOT_TPM_ERROR;
+
+	for (i = 0; i < len; i++)
+		sscanf(&hexname[(i<<1) + 3], "%02hhx", &name->name[i]);
+
+	return 0;
+}
+
+static __attribute__((constructor)) void tpm2_init(void)
+{
+	int fd;
+	char *null_file = getenv("TPM_NULL_NAME");
+	int require_null;
+
+	if (null_file) {
+		require_null = 1;
+		fd = open(null_file, O_RDONLY);
+	} else {
+		fd = open("/sys/class/tpm/tpm0/null_name", O_RDONLY);
+		if (fd < 0)
+			fd = open("/etc/null.name", O_RDONLY);
+		require_null = getenv("TPM_NULL_REQUIRE") ? 1 : 0;
+	}
+
+	if (fd < 0 && require_null) {
+		perror("Required null name file");
+		exit(1);
+	} else if (fd < 0) {
+		/* kernel version too early, do TOFU here */
+		TPM_HANDLE h;
+		const char *dir = tpm2_set_unique_tssdir();
+		TPM2B_PUBLIC pub;
+		TSS_CONTEXT *tssContext;
+		TPM_RC rc = tpm2_create(&tssContext, dir);
+
+		if (!rc)
+			rc = tpm2_load_srk(tssContext, &h, NULL, &pub,
+					   TPM_RH_NULL, TPM2_LOADABLE);
+		if (!rc) {
+			tpm2_FlushContext(tssContext, h);
+			tpm2_ObjectPublic_GetName(&tpm2_null_name,
+						  &pub.publicArea);
+		}
+		TSS_Delete(tssContext);
+		rmdir(dir);
+	} else {
+		char hexname[MAX_HEXNAME];
+		TPM_RC rc;
+
+		read(fd, hexname, sizeof(hexname));
+		close(fd);
+		rc = tpm2_put_hexname(&tpm2_null_name, hexname);
+		if (rc) {
+			fprintf(stderr, "Error: NULL name file is incorrectly formatted\n");
+			exit(1);
+		}
+	}
 }
 
 IMPLEMENT_ASN1_FUNCTIONS(TSSOPTPOLICY)
