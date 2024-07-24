@@ -863,7 +863,7 @@ int main(int argc, char **argv)
 		}
 
 		/* use salted parameter encryption to hide the key */
-		rc = tpm2_get_session_handle(tssContext, &authHandle, phandle,
+		rc = tpm2_get_session_handle(tssContext, &authHandle,
 					     TPM_SE_HMAC, name_alg);
 		if (rc) {
 			reason = "get session handle";
@@ -930,7 +930,7 @@ int main(int argc, char **argv)
 		VAL_2B(inSensitive.sensitive.data, size) = 0;
 
 		/* use salted parameter encryption to hide the key */
-		rc = tpm2_get_session_handle(tssContext, &authHandle, phandle,
+		rc = tpm2_get_session_handle(tssContext, &authHandle,
 					     TPM_SE_HMAC, name_alg);
 		if (rc) {
 			reason = "get session handle";

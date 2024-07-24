@@ -422,7 +422,7 @@ int main(int argc, char **argv)
 		goto write_file;
 	}
 	/* use salted parameter encryption to hide the key */
-	rc = tpm2_get_session_handle(tssContext, &authHandle, phandle,
+	rc = tpm2_get_session_handle(tssContext, &authHandle,
 					     TPM_SE_HMAC, name_alg);
 	if (rc) {
 		reason = "get session handle";

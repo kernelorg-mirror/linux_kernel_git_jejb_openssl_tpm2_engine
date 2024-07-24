@@ -657,7 +657,7 @@ void do_attest(const char *auth, const char *namefile, const char *file,
 
 	/* now we have the EK, we can only use it with a policy */
 
-	rc = tpm2_get_session_handle(tssContext, &policy, 0, TPM_SE_POLICY,
+	rc = tpm2_get_session_handle(tssContext, &policy, TPM_SE_POLICY,
 				     TPM_ALG_SHA256);
 	if (rc)
 		goto out_free_ek;

@@ -503,7 +503,7 @@ int tpm2_rsa_decrypt(const struct app_data *ad, PUBLIC_KEY_RSA_2B *cipherText,
 
 	sessionType = ad->req_policy_session ? TPM_SE_POLICY : TPM_SE_HMAC;
 
-	rc = tpm2_get_session_handle(tssContext, &authHandle, 0, sessionType,
+	rc = tpm2_get_session_handle(tssContext, &authHandle, sessionType,
 				     ad->Public.publicArea.nameAlg);
 	if (rc)
 		goto out;
@@ -586,7 +586,7 @@ ECDSA_SIG *tpm2_sign_ecc(const struct app_data *ad, const unsigned char *dgst,
 	sessionType = ad->req_policy_session ? TPM_SE_POLICY : TPM_SE_HMAC;
 
 	sig = NULL;
-	rc = tpm2_get_session_handle(tssContext, &authHandle, 0, sessionType,
+	rc = tpm2_get_session_handle(tssContext, &authHandle, sessionType,
 				     ad->Public.publicArea.nameAlg);
 	if (rc)
 		goto out;
@@ -648,7 +648,7 @@ int tpm2_ecdh_x(struct app_data *ad, unsigned char **psec, size_t *pseclen,
 	len = tpm2_curve_to_order(ad->Public.publicArea.parameters.eccDetail.curveID);
 	sessionType = ad->req_policy_session ? TPM_SE_POLICY : TPM_SE_HMAC;
 
-	rc = tpm2_get_session_handle(tssContext, &authHandle, 0, sessionType,
+	rc = tpm2_get_session_handle(tssContext, &authHandle, sessionType,
 				     ad->Public.publicArea.nameAlg);
 	if (rc)
 		goto out;
@@ -769,7 +769,8 @@ TPM_RC tpm2_load_srk(TSS_CONTEXT *tssContext, TPM_HANDLE *h, const char *auth,
 	 */
 	if (!tpm2_handle_mso(tssContext, hierarchy, TPM_HT_PERMANENT)) {
 		*h = hierarchy;
-		return TPM_RC_SUCCESS;
+		return tpm2_ReadPublic(tssContext, hierarchy, NULL,
+				       TPM_RH_NULL, NULL);
 	}
 
 	/* public parameters for a P-256 key  */
@@ -1027,43 +1028,38 @@ static TPM_RC tpm2_readname(TSS_CONTEXT *tssContext, TPM_HANDLE handle,
 
 static TPM_RC _get_session_internal(TSS_CONTEXT *tssContext,
 				    TPM_HANDLE *handle,
-				    TPM_HANDLE salt_key,
 				    TPM_HANDLE bind, TPM_SE sessionType,
 				    TPM_ALG_ID name_alg, const char *auth)
 {
 	TPM_RC rc;
 	TPMT_SYM_DEF symmetric;
-	TPM_HANDLE sh = salt_key;
+	TPM_HANDLE sh;
+	TPM2B_PUBLIC pub;
+	NAME_2B name;
 
 	symmetric.algorithm = TPM_ALG_AES;
 	symmetric.keyBits.aes = 128;
 	symmetric.mode.aes = TPM_ALG_CFB;
 
-	if (sh == TPM_RH_NULL) {
-		TPM2B_PUBLIC pub;
-		NAME_2B name;
+	/* always use a checked null primary to salt the session */
+	rc = tpm2_load_srk(tssContext, &sh, NULL, &pub, TPM_RH_NULL,
+			   TPM2_LOADABLE);
+	if (rc)
+		return rc;
 
-		rc = tpm2_load_srk(tssContext, &sh, NULL, &pub, sh,
-				   TPM2_LOADABLE);
-		if (rc)
-			return rc;
-
-		tpm2_ObjectPublic_GetName(&name, &pub.publicArea);
-		if (memcmp(tpm2_null_name.name, name.name,
-			   tpm2_null_name.size) != 0) {
-			rc = NOT_TPM_ERROR;
-			fprintf(stderr, "NULL name mismatch\n");
-		}
-		if (rc) {
-			tpm2_FlushContext(tssContext, sh);
-			return rc;
-		}
+	tpm2_ObjectPublic_GetName(&name, &pub.publicArea);
+	if (memcmp(tpm2_null_name.name, name.name,
+		   tpm2_null_name.size) != 0) {
+		rc = NOT_TPM_ERROR;
+		fprintf(stderr, "NULL name mismatch\n");
+		tpm2_FlushContext(tssContext, sh);
+		return rc;
 	}
+
 	rc = tpm2_StartAuthSession(tssContext, sh, bind,
 				   sessionType, &symmetric,
 				   name_alg, handle, auth);
-	if (sh != salt_key)
-		tpm2_FlushContext(tssContext, sh);
+	tpm2_FlushContext(tssContext, sh);
 	if (rc)
 		tpm2_error(rc, "TPM2_StartAuthSession");
 
@@ -1074,22 +1070,15 @@ static TPM_RC _get_session_internal(TSS_CONTEXT *tssContext,
 TPM_RC tpm2_get_bound_handle(TSS_CONTEXT *tssContext, TPM_HANDLE *handle,
 			     TPM_HANDLE bind, const char *auth)
 {
-	return _get_session_internal(tssContext, handle, TPM_RH_NULL,
-				     bind, TPM_SE_HMAC, TPM_ALG_SHA256,
-				     auth);
+	return _get_session_internal(tssContext, handle, bind, TPM_SE_HMAC,
+				     TPM_ALG_SHA256, auth);
 }
 
 TPM_RC tpm2_get_session_handle(TSS_CONTEXT *tssContext, TPM_HANDLE *handle,
-			       TPM_HANDLE salt_key, TPM_SE sessionType,
-			       TPM_ALG_ID name_alg)
+			       TPM_SE sessionType, TPM_ALG_ID name_alg)
 {
-	/* 0 means no key, which we express as TPM_RH_NULL to the TSS */
-	if (!salt_key)
-		salt_key = TPM_RH_NULL;
-
-	return _get_session_internal(tssContext, handle, salt_key,
-				     TPM_RH_NULL, sessionType, name_alg,
-				     NULL);
+	return _get_session_internal(tssContext, handle, TPM_RH_NULL,
+				     sessionType, name_alg, NULL);
 }
 
 static TPM_RC tpm2_try_policy(TSS_CONTEXT *tssContext, TPM_HANDLE handle,
@@ -1990,9 +1979,7 @@ int tpm2_load_bf(BIO *bf, struct app_data *app_data, const char *srk_auth)
 			      srk_auth, NULL, parentHandle,
 			      TPM2_LOADABLE);
 
-		rc = tpm2_get_session_handle(tssContext, &session,
-					     parentHandle,
-					     TPM_SE_HMAC,
+		rc = tpm2_get_session_handle(tssContext, &session, TPM_SE_HMAC,
 					     app_data->Public.publicArea.nameAlg);
 		if (rc) {
 			reason="tpm2_get_session_handle";
@@ -2193,8 +2180,8 @@ TPM_HANDLE tpm2_load_key(TSS_CONTEXT **tsscp, const struct app_data *app_data,
 	if (rc)
 		goto out;
 
-	rc = tpm2_get_session_handle(tssContext, &session, parentHandle,
-				     TPM_SE_HMAC, app_data->Public.publicArea.nameAlg);
+	rc = tpm2_get_session_handle(tssContext, &session, TPM_SE_HMAC,
+				     app_data->Public.publicArea.nameAlg);
 	if (rc)
 		goto out_flush_srk;
 

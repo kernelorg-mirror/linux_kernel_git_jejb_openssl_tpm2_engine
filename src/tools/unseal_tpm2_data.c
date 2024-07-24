@@ -147,7 +147,7 @@ int main(int argc, char **argv)
 
 	itemHandle = rc;
 
-	rc = tpm2_get_session_handle(tssContext, &session, parent,
+	rc = tpm2_get_session_handle(tssContext, &session,
 				     app_data->req_policy_session ?
 				     TPM_SE_POLICY : TPM_SE_HMAC,
 				     name_alg);
