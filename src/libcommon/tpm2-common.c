@@ -763,6 +763,15 @@ TPM_RC tpm2_load_srk(TSS_CONTEXT *tssContext, TPM_HANDLE *h, const char *auth,
 {
 	TPM2B_PUBLIC inPublic;
 
+	/*
+	 * if the hierarchy isn't a permanent handle, just pass
+	 * through the existing key (probably persistent)
+	 */
+	if (!tpm2_handle_mso(tssContext, hierarchy, TPM_HT_PERMANENT)) {
+		*h = hierarchy;
+		return TPM_RC_SUCCESS;
+	}
+
 	/* public parameters for a P-256 key  */
 	inPublic.publicArea.type = TPM_ALG_ECC;
 	inPublic.publicArea.nameAlg = TPM_ALG_SHA256;
@@ -1977,11 +1986,9 @@ int tpm2_load_bf(BIO *bf, struct app_data *app_data, const char *srk_auth)
 		}
 
 		parentHandle = tpm2_handle_int(tssContext, app_data->parent);
-		if (tpm2_handle_mso(tssContext, parentHandle, TPM_HT_PERMANENT)) {
-			tpm2_load_srk(tssContext, &parentHandle,
-				      srk_auth, NULL, parentHandle,
-				      TPM2_LOADABLE);
-		}
+		tpm2_load_srk(tssContext, &parentHandle,
+			      srk_auth, NULL, parentHandle,
+			      TPM2_LOADABLE);
 
 		rc = tpm2_get_session_handle(tssContext, &session,
 					     parentHandle,
@@ -2181,12 +2188,11 @@ TPM_HANDLE tpm2_load_key(TSS_CONTEXT **tsscp, const struct app_data *app_data,
 	TPM2B_PRIVATE_Unmarshal((TPM2B_PRIVATE *)&inPrivate, &buffer, &size);
 
 	parentHandle = tpm2_handle_int(tssContext, app_data->parent);
-	if (tpm2_handle_mso(tssContext, parentHandle, TPM_HT_PERMANENT)) {
-		rc = tpm2_load_srk(tssContext, &parentHandle, srk_auth, NULL,
-				   parentHandle, app_data->type);
-		if (rc)
-			goto out;
-	}
+	rc = tpm2_load_srk(tssContext, &parentHandle, srk_auth, NULL,
+			   parentHandle, app_data->type);
+	if (rc)
+		goto out;
+
 	rc = tpm2_get_session_handle(tssContext, &session, parentHandle,
 				     TPM_SE_HMAC, app_data->Public.publicArea.nameAlg);
 	if (rc)

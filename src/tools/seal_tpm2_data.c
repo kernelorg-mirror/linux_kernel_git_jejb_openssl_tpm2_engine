@@ -334,15 +334,11 @@ int main(int argc, char **argv)
 			}
 		}
 
-		if (tpm2_handle_mso(tssContext, parent, TPM_HT_PERMANENT)) {
-			rc = tpm2_load_srk(tssContext, &phandle, parent_auth,
-					   NULL, parent, 1);
-			if (rc) {
-				reason = "tpm2_load_srk";
-				goto out_delete;
-			}
-		} else {
-			phandle = parent;
+		rc = tpm2_load_srk(tssContext, &phandle, parent_auth,
+				   NULL, parent, 1);
+		if (rc) {
+			reason = "tpm2_load_srk";
+			goto out_delete;
 		}
 	}
 
