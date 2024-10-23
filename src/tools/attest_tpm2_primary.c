@@ -30,6 +30,10 @@
 #include "tpm2-asn.h"
 #include "tpm2-common.h"
 
+#ifndef ARRAY_SIZE
+#define ARRAY_SIZE(a) (sizeof(a)/sizeof(a[0]))
+#endif
+
 /*
  *
  * --eksign [--name <namefile>] [--file <file>]
@@ -219,6 +223,34 @@ static TPM_RC tpm2_verify_digest(EVP_PKEY *pkey, TPMT_HA *digest,
 	return rc;
 }
 
+static int check_qualified(TPM_HANDLE h, NAME_2B *name, NAME_2B *qualified_name)
+{
+	BYTE buffer[sizeof(TPM_HANDLE)];
+	BYTE *buf = buffer;
+	UINT16 written = 0;
+	INT32 size = sizeof(buffer);
+	TPMT_HA digest;
+	NAME_2B tmpname;
+
+	TSS_TPM_HANDLE_Marshal(&h, &written, &buf, &size);
+	digest.hashAlg = TPM_ALG_SHA256;
+	TSS_Hash_Generate(&digest,
+			  written, buffer,
+			  name->size, name->name,
+			  0, NULL);
+
+	/* copy the leading hash algorithm */
+	memcpy(tmpname.name, name->name, 2);
+	memcpy(&tmpname.name[2], (char *)&digest.digest,
+	       SHA256_DIGEST_LENGTH);
+
+	if (memcmp(qualified_name->name,
+		   tmpname.name, SHA256_DIGEST_LENGTH + 2) != 0) {
+		return 0;
+	}
+	return 1;
+}
+
 void do_certify(const char *auth, TPM_HANDLE handle, const char *namefile,
 		const char *file, const char *hname, int outname)
 {
@@ -332,41 +364,52 @@ void do_certify(const char *auth, TPM_HANDLE handle, const char *namefile,
 		goto out_free_ek;
 	}
 
-	{
-		/* construct qualifiedName for EK */
-		NAME_2B ekn;
-		BYTE buffer[sizeof(TPM_HANDLE)];
-		BYTE *buf = buffer;
-		UINT16 written =0;
-		INT32 size = sizeof(buffer);
-		const TPM_HANDLE perm_ek = EXT_TPM_RH_ENDORSEMENT;
-
-		tpm2_ObjectPublic_GetName(&ekn, &pubek.publicArea);
-		TSS_TPM_HANDLE_Marshal(&perm_ek, &written, &buf, &size);
-		digest.hashAlg = TPM_ALG_SHA256;
-		TSS_Hash_Generate(&digest,
-				  written, buffer,
-				  ekn.size, ekn.name,
-				  0, NULL);
-
-		/* copy the leading hash algorithm */
-		memcpy(tmpname.name, ekn.name, 2);
-		memcpy(&tmpname.name[2], (char *)&digest.digest,
-		       SHA256_DIGEST_LENGTH);
-
-		if (memcmp(VAL_T(a.qualifiedSigner, name),
-			   tmpname.name, VAL_T(a.qualifiedSigner, size)) != 0) {
-			fprintf(stderr, "Error: qualified signer does not match EK\n");
-			goto out_free_ek;
-		}
+	/* the certified signer name */
+	tpm2_ObjectPublic_GetName(&tmpname, &pubek.publicArea);
+	if (!check_qualified(EXT_TPM_RH_ENDORSEMENT, &tmpname,
+			     &VALT(a.qualifiedSigner))) {
+		fprintf(stderr, "Error: qualified signer does not match EK\n");
+		goto out_free_ek;
 	}
 
-	/* finally the certified key name */
+	/* the certified key name */
 	tpm2_ObjectPublic_GetName(&tmpname, &pubh.publicArea);
 	if (memcmp(VAL_T(a.attested.certify.name, name),
 		   tmpname.name, tmpname.size) != 0) {
 		fprintf(stderr, "Error: certified object name  does not match\n");
 		goto out_free_ek;
+	}
+
+	/* and finally, if able, the qualified name */
+	if (tpm2_handle_mso(tssContext, handle, TPM_HT_PERMANENT)
+	    && !check_qualified(tpm2_handle_ext(tssContext, handle),
+				&VALT(a.attested.certify.name),
+				&VALT(a.attested.certify.qualifiedName))) {
+		fprintf(stderr, "Error: qualified name does not match\n");
+		goto out_free_ek;
+	} else {
+		/*
+		 * we have a bare handle that should be a primary, so
+		 * loop over all hierarchies to find a match
+		 */
+		const int primaries[] = {
+			EXT_TPM_RH_ENDORSEMENT,
+			EXT_TPM_RH_OWNER,
+			EXT_TPM_RH_NULL,
+			EXT_TPM_RH_PLATFORM,
+		};
+		int i;
+
+		for (i = 0; i < ARRAY_SIZE(primaries); i++) {
+			if (check_qualified(primaries[i],
+					    &VALT(a.attested.certify.name),
+					    &VALT(a.attested.certify.qualifiedName)))
+			    break;
+		}
+		if (i == ARRAY_SIZE(primaries)) {
+			fprintf(stderr, "Error: key is not a primary\n");
+			goto out_free_ek;
+		}
 	}
 
 	if (outname) {
