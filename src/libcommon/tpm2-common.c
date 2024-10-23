@@ -769,7 +769,8 @@ TPM_RC tpm2_load_srk(TSS_CONTEXT *tssContext, TPM_HANDLE *h, const char *auth,
 	 */
 	if (!tpm2_handle_mso(tssContext, hierarchy, TPM_HT_PERMANENT)) {
 		*h = hierarchy;
-		return tpm2_ReadPublic(tssContext, hierarchy, NULL,
+		return tpm2_ReadPublic(tssContext, hierarchy,
+				       pub ? &pub->publicArea : NULL,
 				       TPM_RH_NULL, NULL);
 	}
 
