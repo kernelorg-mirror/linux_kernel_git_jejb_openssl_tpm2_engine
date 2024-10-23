@@ -726,6 +726,14 @@ TPM_RC tpm2_load_srk_tmpl(TSS_CONTEXT *tssContext, TPM_HANDLE *h,
 	TPM_RC rc;
 	TPM2B_SENSITIVE_CREATE inSensitive;
 	TPM_HANDLE session = TPM_RS_PW;
+	TPM2B_PUBLIC tmppub;
+	const UINT32 requiredAttributes = TPMA_OBJECT_SENSITIVEDATAORIGIN |
+		TPMA_OBJECT_RESTRICTED |
+		TPMA_OBJECT_FIXEDPARENT |
+		TPMA_OBJECT_FIXEDTPM;
+
+	if (!pub)
+		pub = &tmppub;
 
 	if (auth) {
 		VAL_2B(inSensitive.sensitive.userAuth, size) = strlen(auth);
@@ -752,6 +760,14 @@ TPM_RC tpm2_load_srk_tmpl(TSS_CONTEXT *tssContext, TPM_HANDLE *h,
 		tpm2_error(rc, "TSS_CreatePrimary");
 		if (session != TPM_RS_PW)
 			tpm2_flush_handle(tssContext, session);
+	} else if ((VAL(pub->publicArea.objectAttributes) & requiredAttributes)
+		   != requiredAttributes) {
+		/*
+		 * Just check no interposer lied to us and created a TPM
+		 * key under its control instead of a primary.
+		 */
+		rc = -EINVAL;
+		fprintf(stderr, "Error: created primary key has incorrect attributes\n");
 	}
 
 	return rc;
