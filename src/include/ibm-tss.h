@@ -17,6 +17,7 @@
 #define VAL_2B(X, MEMBER)	X.b.MEMBER
 #define VAL_2B_P(X, MEMBER)	X->b.MEMBER
 #define VAL_T(X, MEMBER)	X.t.MEMBER
+#define VALT(X)			X.t
 
 static inline void
 tpm2_error(TPM_RC rc, const char *reason)

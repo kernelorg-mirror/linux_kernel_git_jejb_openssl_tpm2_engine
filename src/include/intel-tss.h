@@ -225,6 +225,7 @@ TSS_CONVERT_UNMARSHAL(TPMT_SIGNATURE, X)
 #define VAL_2B(X, MEMBER) X.MEMBER
 #define VAL_2B_P(X, MEMBER) X->MEMBER
 #define VAL_T(X, MEMBER) X.MEMBER
+#define VALT(X) X
 
 static const struct {
 	TPM_ALG_ID alg;
