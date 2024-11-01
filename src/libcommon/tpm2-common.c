@@ -3490,7 +3490,10 @@ static __attribute__((constructor)) void tpm2_init(void)
 		char hexname[MAX_HEXNAME];
 		TPM_RC rc;
 
-		read(fd, hexname, sizeof(hexname));
+		if (read(fd, hexname, sizeof(hexname)) < 0) {
+			fprintf(stderr, "Error: read failed\n");
+			exit(1);
+		}
 		close(fd);
 		rc = tpm2_put_hexname(&tpm2_null_name, hexname);
 		if (rc) {

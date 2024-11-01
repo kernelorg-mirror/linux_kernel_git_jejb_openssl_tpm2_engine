@@ -416,8 +416,9 @@ void do_certify(const char *auth, TPM_HANDLE handle, const char *namefile,
 		tpm2_get_hexname(hexname, &pubh);
 		printf("%s\n", hexname);
 	} else {
-		printf("Good certification from TPM at %lu.%04d reset count %u\n",
-		       a.clockInfo.clock/1000, (int)(a.clockInfo.clock%1000),
+		printf("Good certification from TPM at %llu.%04d reset count %u\n",
+		       (unsigned long long)a.clockInfo.clock/1000,
+		       (int)(a.clockInfo.clock%1000),
 		       a.clockInfo.resetCount);
 	}
 	rc = 0;
