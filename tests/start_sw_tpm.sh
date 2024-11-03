@@ -4,6 +4,7 @@ set -x
 # remove any prior TPM contents
 rm -f NVChip h*.bin *.permall
 
+unset OPENSSL_CONF
 start_tpm()
 {
     if [ -x "${TPMSERVER}" ]; then
