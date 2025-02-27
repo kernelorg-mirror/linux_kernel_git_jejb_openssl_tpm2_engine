@@ -248,10 +248,27 @@ int osslm_signature_set_params(struct osslm_sig_ctx *ctx, const OSSL_PARAM param
 
 	p = OSSL_PARAM_locate_const(params, OSSL_SIGNATURE_PARAM_PSS_SALTLEN);
 	if (p) {
-		if (p->data_type != OSSL_PARAM_INTEGER)
+		fprintf(stderr, "LOCATED saltlen\n");
+		if (p->data_type == OSSL_PARAM_INTEGER) {
+			if (!OSSL_PARAM_get_int(p, &ctx->salt_len))
+				return 0;
+		} else if (p->data_type == OSSL_PARAM_UTF8_STRING) {
+			if (strcmp(p->data, OSSL_PKEY_RSA_PSS_SALT_LEN_DIGEST)
+			    == 0)
+				ctx->salt_len = RSA_PSS_SALTLEN_DIGEST;
+			else if (strcmp(p->data, OSSL_PKEY_RSA_PSS_SALT_LEN_MAX)
+				 == 0)
+				ctx->salt_len = RSA_PSS_SALTLEN_MAX;
+			else if (strcmp(p->data, OSSL_PKEY_RSA_PSS_SALT_LEN_AUTO)
+				 == 0)
+				ctx->salt_len = RSA_PSS_SALTLEN_AUTO;
+			else if (strcmp(p->data, OSSL_PKEY_RSA_PSS_SALT_LEN_AUTO_DIGEST_MAX) == 0)
+				ctx->salt_len = RSA_PSS_SALTLEN_AUTO_DIGEST_MAX;
+			else
+				ctx->salt_len = atoi(p->data);
+		} else {
 			return 0;
-		if (!OSSL_PARAM_get_int(p, &ctx->salt_len))
-			return 0;
+		}
 	}
 
 	return 1;
