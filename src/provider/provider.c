@@ -67,13 +67,13 @@ static struct {
 	const OSSL_ALGORITHM *alg;
 	const char *desc;
 } queries[] = {
-	QOP(OSSL_OP_DECODER, decoders),
-	QOP(OSSL_OP_ENCODER, encoders),
-	QOP(OSSL_OP_KEYMGMT, keymgmts),
-	QOP(OSSL_OP_SIGNATURE, signatures),
-	QOP(OSSL_OP_ASYM_CIPHER, asymciphers),
-	QOP(OSSL_OP_KEYEXCH, keyexchs),
-	QOP(OSSL_OP_STORE, stores),
+	QOP(OSSL_OP_DECODER, tpm2_decoders),
+	QOP(OSSL_OP_ENCODER, tpm2_encoders),
+	QOP(OSSL_OP_KEYMGMT, tpm2_keymgmts),
+	QOP(OSSL_OP_SIGNATURE, tpm2_signatures),
+	QOP(OSSL_OP_ASYM_CIPHER, tpm2_asymciphers),
+	QOP(OSSL_OP_KEYEXCH, tpm2_keyexchs),
+	QOP(OSSL_OP_STORE, tpm2_stores),
 };
 
 static const OSSL_ALGORITHM *p_query(void *provctx, int operation_id,
@@ -132,7 +132,7 @@ int OSSL_provider_init(const OSSL_CORE_HANDLE *handle,
 		if (nvprefix[i] == ':')
 			nvprefix[i] = 0;
 
-	stores[0].algorithm_names = nvprefix;
+	tpm2_stores[0].algorithm_names = nvprefix;
 
 	libctx = OSSL_LIB_CTX_new_from_dispatch(handle, in);
 	if (libctx == NULL) {

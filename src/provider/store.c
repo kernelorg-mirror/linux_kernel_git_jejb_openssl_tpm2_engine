@@ -179,7 +179,7 @@ const OSSL_DISPATCH store_fns[] = {
  * the scheme can be modified by a config file parameter, so set it NULL here
  * and then set it after we collect the parameters in OSSL_provider_init()
  */
-OSSL_ALGORITHM stores[] = {
+OSSL_ALGORITHM tpm2_stores[] = {
 	{ NULL, "provider=tpm2", store_fns },
 	{ NULL, NULL, NULL }
 };

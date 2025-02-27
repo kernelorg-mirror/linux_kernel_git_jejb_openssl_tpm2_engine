@@ -244,7 +244,7 @@ static const OSSL_DISPATCH ec_keymgmt_fns[] = {
 	{ 0, NULL}
 };
 
-const OSSL_ALGORITHM keymgmts[]= {
+const OSSL_ALGORITHM tpm2_keymgmts[]= {
 	{ "RSA", "provider=tpm2", rsa_keymgmt_fns },
 	{ "EC", "provider=tpm2", ec_keymgmt_fns },
 	{ NULL, NULL, NULL}

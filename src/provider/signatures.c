@@ -174,7 +174,7 @@ static const OSSL_DISPATCH signature_fns[] = {
 	{ 0, NULL }
 };
 
-const OSSL_ALGORITHM signatures[] = {
+const OSSL_ALGORITHM tpm2_signatures[] = {
 	{ "RSA", "provider=tpm2", signature_fns },
 	{ "EC", "provider=tpm2", signature_fns },
 	{ NULL, NULL, NULL }

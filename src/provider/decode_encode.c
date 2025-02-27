@@ -199,13 +199,13 @@ static const OSSL_DISPATCH decode_ec_fns[] = {
 
 /* only provide pretty print encoders.  All other key saves
  * are done by keymgmt export (which means only public keys) */
-const OSSL_ALGORITHM encoders[] = {
+const OSSL_ALGORITHM tpm2_encoders[] = {
 	{ "RSA", "provider=tpm2,output=text", encode_text_fns },
 	{ "EC", "provider=tpm2,output=text", encode_text_fns },
 	{ NULL, NULL, NULL }
 };
 
-const OSSL_ALGORITHM decoders[] = {
+const OSSL_ALGORITHM tpm2_decoders[] = {
 	{ "DER", "provider=tpm2,input=pem", decode_pem_fns },
 	{ "RSA", "provider=tpm2,input=der,structure=TPM2", decode_rsa_fns },
 	{ "EC", "provider=tpm2,input=der,structure=TPM2", decode_ec_fns },

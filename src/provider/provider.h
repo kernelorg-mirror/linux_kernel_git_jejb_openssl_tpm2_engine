@@ -25,28 +25,28 @@ int tpm2_get_sizes(const struct app_data *ad, int *bits, int *security,
 		   int *size);
 
 /* decode_encode.c */
-extern const OSSL_ALGORITHM encoders[];
-extern const OSSL_ALGORITHM decoders[];
+extern const OSSL_ALGORITHM tpm2_encoders[];
+extern const OSSL_ALGORITHM tpm2_decoders[];
 
 /* keymgmt.c */
 
-extern const OSSL_ALGORITHM keymgmts[];
+extern const OSSL_ALGORITHM tpm2_keymgmts[];
 
 void *tpm2_keymgmt_new(void *pctx); /* needed by decode_encode.c */
 void tpm2_keymgmt_free(void *ref);  /* needed by decryption.c */
 
 /* signatures.c */
 
-extern const OSSL_ALGORITHM signatures[];
+extern const OSSL_ALGORITHM tpm2_signatures[];
 
 /* decryption.c */
 
-extern const OSSL_ALGORITHM asymciphers[];
-extern const OSSL_ALGORITHM keyexchs[];
+extern const OSSL_ALGORITHM tpm2_asymciphers[];
+extern const OSSL_ALGORITHM tpm2_keyexchs[];
 
 /* store.c */
 
-extern OSSL_ALGORITHM stores[];
+extern OSSL_ALGORITHM tpm2_stores[];
 
 
 #endif

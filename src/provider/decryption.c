@@ -170,12 +170,12 @@ static const OSSL_DISPATCH keyexch_fns[] = {
 	{ 0, NULL }
 };
 
-const OSSL_ALGORITHM asymciphers[] = {
+const OSSL_ALGORITHM tpm2_asymciphers[] = {
 	{ "RSA", "provider=tpm2", asymcipher_fns },
 	{ NULL, NULL, NULL }
 };
 
-const OSSL_ALGORITHM keyexchs[] = {
+const OSSL_ALGORITHM tpm2_keyexchs[] = {
 	{ "EC", "provider=tpm2", keyexch_fns },
 	{ NULL, NULL, NULL }
 };
