@@ -262,8 +262,10 @@ int osslm_signature_set_params(struct osslm_sig_ctx *ctx, const OSSL_PARAM param
 			else if (strcmp(p->data, OSSL_PKEY_RSA_PSS_SALT_LEN_AUTO)
 				 == 0)
 				ctx->salt_len = RSA_PSS_SALTLEN_AUTO;
+#ifdef RSA_PSS_SALTLEN_AUTO_DIGEST_MAX
 			else if (strcmp(p->data, OSSL_PKEY_RSA_PSS_SALT_LEN_AUTO_DIGEST_MAX) == 0)
 				ctx->salt_len = RSA_PSS_SALTLEN_AUTO_DIGEST_MAX;
+#endif
 			else
 				ctx->salt_len = atoi(p->data);
 		} else {

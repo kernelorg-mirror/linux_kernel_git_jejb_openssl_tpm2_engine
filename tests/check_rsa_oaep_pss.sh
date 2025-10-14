@@ -11,10 +11,13 @@ openssl rsautl -decrypt -oaep -in tmp.msg $ENGINE $KEYFORM -inkey key.tpm -passi
 # this PSS signature will be padded manually and done as an unpadded encrypt
 # by the TPM
 ##
-openssl sha256 -out tmp.md -binary tmp.txt || exit 1
-openssl pkeyutl -sign $ENGINE $KEYFORM -inkey key.tpm -pkeyopt rsa_padding_mode:pss -pkeyopt digest:sha256 -pkeyopt rsa_mgf1_md:sha256 -in tmp.md -out tmp.msg -passin pass:passw0rd || exit 1
-# OpenSSL bug in some versions returns false for correct signature
-openssl pkeyutl -verify -inkey key.pub -pubin -pkeyopt rsa_padding_mode:pss -pkeyopt digest:sha256 -pkeyopt rsa_mgf1_md:sha256 -in tmp.md -sigfile tmp.msg|grep 'Signature Verified Successfully'|| exit 1
+for salt in 20 -1 -2 -3; do
+    openssl sha256 -out tmp.md -binary tmp.txt || exit 1
+    openssl pkeyutl -sign $ENGINE $KEYFORM -inkey key.tpm -pkeyopt rsa_padding_mode:pss -pkeyopt digest:sha256 -pkeyopt rsa_mgf1_md:sha256 -pkeyopt rsa_pss_saltlen:${salt} -in tmp.md -out tmp.msg -passin pass:passw0rd || exit 1
+    # OpenSSL bug in some versions returns false for correct signature
+    openssl pkeyutl -verify -inkey key.pub -pubin -pkeyopt rsa_padding_mode:pss -pkeyopt digest:sha256 -pkeyopt rsa_mgf1_md:sha256 -in tmp.md -sigfile tmp.msg|grep 'Signature Verified Successfully'|| exit 1
+done
+
 ##
 # finally an OAEP encrypt which triggers an unpadded decrypt
 ##
