@@ -1,5 +1,11 @@
 #!/bin/bash
 set -x
+##
+# The tss2 on Ubuntu is too old to contain tsscreateekcert which is
+# required for the attestation checks
+##
+which tsscreateekcert || exit 77
+
 
 ##
 # We already created eksign.name and null.name, so check them first

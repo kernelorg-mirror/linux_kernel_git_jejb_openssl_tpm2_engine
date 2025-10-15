@@ -1,6 +1,12 @@
 #!/bin/bash
 set -x
 
+[ -f /etc/os-release ] && source /etc/os-release
+##
+# The version of Intel TSS on ubuntu crashes if no emulator is running
+##
+[ "$TSSTYPE" = "Intel" -a "$NAME" = "Ubuntu" ] && exit 77
+
 ##
 # test is
 # Start without any TPM socket listener and check the correct

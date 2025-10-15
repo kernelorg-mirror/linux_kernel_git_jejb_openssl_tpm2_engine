@@ -1,9 +1,17 @@
 #!/bin/bash
-
+set -x
+##
+# The tss2 on Ubuntu is too old to allow variable size RSA keys
+##
+if tsscreateprimary -h | grep -qe '-rsa \[keybits\]'; then
+    RSAARG="-rsa 2048"
+else
+    RSAARG=-rsa
+fi
 
 # export the parent key as a EC and RSA public key
 ${bindir}/attest_tpm2_primary --certify owner --name ${testdir}/eksign.name --file srk.pub || exit 1
-prim=$(tsscreateprimary -rsa 2048 -hi o -opem srkrsa.pub | sed 's/Handle //') || exit 1
+prim=$(tsscreateprimary ${RSAARG} -hi o -opem srkrsa.pub | sed 's/Handle //') || exit 1
 tssflushcontext -ha ${prim} || exit 1
 
 for n in sha1 sha256 sha384; do

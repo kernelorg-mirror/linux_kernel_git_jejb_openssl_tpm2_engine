@@ -1,5 +1,13 @@
 #!/bin/bash
 
+##
+# The tss2 on Ubuntu is too old to recognize the -clock argument
+##
+if tssclockset|grep -qe -time; then
+    CLOCKARG=-time
+else
+    CLOCKARG=-clock
+fi
 
 ##
 # create a policy based on the tpm current clock the failing policy
@@ -38,7 +46,7 @@ openssl pkeyutl -verify -in plain.txt -sigfile tmp.msg -inkey key.pub -pubin || 
 ##
 echo "Advance clock to expire key"
 clock=$[$clock+1000]
-tssclockset -hi o -clock ${clock} || exit 1
+tssclockset -hi o ${CLOCKARG} ${clock} || exit 1
 
 ##
 # now the signing operation should fail
