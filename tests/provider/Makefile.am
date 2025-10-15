@@ -44,14 +44,21 @@ AM_TESTS_ENVIRONMENT = TPM_INTERFACE_TYPE=socsim; export TPM_INTERFACE_TYPE; \
 	bindir=$(abs_srcdir)/../../src/tools; export bindir; \
 	testdir=$(abs_srcdir)/..; export testdir; \
 	OPENSSL_CONF=$(abs_srcdir)/openssl.cnf; export OPENSSL_CONF; \
-	TPMSERVER=$(TPMSERVER); export TPMSERVER; \
 	TSSTYPE=@TSSTYPE@; export TSSTYPE; \
-	SWTPM=$(SWTPM); export SWTPM; \
-	SWTPM_IOCTL=$(SWTPM_IOCTL); export SWTPM_IOCTL; \
 	ENGINE="-provider default -provider-path $(abs_srcdir)/../../src/provider/.libs -provider libtpm2"; export ENGINE; \
 	INFORM=""; export INFORM; \
 	KEYFORM=""; export KEYFORM; \
 	CAKEYFORM=""; export CAKEYFORM;
+
+if HAVE_INTEL_SERVER
+AM_TESTS_ENVIRONMENT += \
+	SWTPM=$(SWTPM); export SWTPM; \
+	SWTPM_IOCTL=$(SWTPM_IOCTL); export SWTPM_IOCTL;
+endif
+if HAVE_IBM_SERVER
+AM_TESTS_ENVIRONMENT += \
+	TPMSERVER=$(TPMSERVER); export TPMSERVER;
+endif
 
 endif
 

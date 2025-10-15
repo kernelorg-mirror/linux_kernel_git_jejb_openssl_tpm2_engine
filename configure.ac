@@ -163,6 +163,9 @@ else
     testtpm=
 fi
 
+AM_CONDITIONAL(HAVE_INTEL_SERVER, test -n "$testtpm" -a -z "$TPMSERVER")
+AM_CONDITIONAL(HAVE_IBM_SERVER, test -n "$testtpm" -a -n "$TPMSERVER")
+
 AC_SUBST(testtpm)
 
 AC_OUTPUT([Makefile
