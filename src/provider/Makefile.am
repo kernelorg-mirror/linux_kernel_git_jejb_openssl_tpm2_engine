@@ -1,7 +1,7 @@
 AM_CPPFLAGS=-I../include
 COMMONLIB = ../libcommon/libcommon.a ../opensslmissing/libosslm.a
 
-if HAVE_OPENSSL3
+if BUILD_PROVIDER
 openssl_provider_LTLIBRARIES=libtpm2.la
 openssl_providerdir=@modulesdir@
 

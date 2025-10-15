@@ -83,7 +83,12 @@ if test -z "$enginesdir" ; then
 fi
 
 if test "$ac_have_openssl3" = "1"; then
-    modulesdir=\"`$PKG_CONFIG --variable=modulesdir libcrypto`\"
+    modulesdir=`$PKG_CONFIG --variable=modulesdir libcrypto`
+    if test -z "$modulesdir"; then
+        buildprovider=0
+    else
+        buildprovider=1
+    fi
     AC_SUBST(modulesdir)
 fi
 
@@ -106,6 +111,7 @@ AC_SEARCH_LIBS([TSS_Create], [tss ibmtss], [
 AM_CONDITIONAL(HAVE_IBM_TSS, test "$tsslibs" = "IBM")
 
 AM_CONDITIONAL(HAVE_OPENSSL3, test "$ac_have_openssl3" = "1")
+AM_CONDITIONAL(BUILD_PROVIDER, test "$buildprovider" = "1")
 
 AC_DISABLE_STATIC
 AC_PROG_CC_STDC

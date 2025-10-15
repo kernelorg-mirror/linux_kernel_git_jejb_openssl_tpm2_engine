@@ -1,4 +1,4 @@
-if HAVE_OPENSSL3
+if BUILD_PROVIDER
 
 TESTS = ../fail_connect.sh
 TESTS += ../start_sw_tpm.sh
