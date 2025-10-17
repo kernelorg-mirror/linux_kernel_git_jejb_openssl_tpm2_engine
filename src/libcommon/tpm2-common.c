@@ -2267,7 +2267,8 @@ TPM_HANDLE tpm2_get_parent(TSS_CONTEXT *tssContext, const char *pstr)
 int tpm2_write_tpmfile(const char *file, BYTE *pubkey, int pubkey_len,
 		       BYTE *privkey, int privkey_len, int empty_auth,
 		       TPM_HANDLE parent, STACK_OF(TSSOPTPOLICY) *sk,
-		       int version, ENCRYPTED_SECRET_2B *secret)
+		       int version, ENCRYPTED_SECRET_2B *secret,
+		       const char *description)
 {
 	union {
 		TSSLOADABLE tssl;
@@ -2313,6 +2314,12 @@ int tpm2_write_tpmfile(const char *file, BYTE *pubkey, int pubkey_len,
 			TSS_TPM2B_ENCRYPTED_SECRET_Marshal((TPM2B_ENCRYPTED_SECRET *)secret, &written, &buffer, &size);
 			k.tpk.secret = ASN1_OCTET_STRING_new();
 			ASN1_STRING_set(k.tpk.secret, buf, written);
+		}
+
+		if (description) {
+			k.tpk.description = ASN1_UTF8STRING_new();
+			ASN1_STRING_set(k.tpk.description, description,
+					strlen(description));
 		}
 
 		/* standard requires true or not present */
@@ -3537,6 +3544,7 @@ ASN1_SEQUENCE(TSSPRIVKEY) = {
 	ASN1_EXP_SEQUENCE_OF_OPT(TSSPRIVKEY, policy, TSSOPTPOLICY, 1),
 	ASN1_EXP_OPT(TSSPRIVKEY, secret, ASN1_OCTET_STRING, 2),
 	ASN1_EXP_SEQUENCE_OF_OPT(TSSPRIVKEY, authPolicy, TSSAUTHPOLICY, 3),
+	ASN1_EXP_OPT(TSSPRIVKEY, description, ASN1_UTF8STRING, 4),
 	ASN1_SIMPLE(TSSPRIVKEY, parent, ASN1_INTEGER),
 	ASN1_SIMPLE(TSSPRIVKEY, pubkey, ASN1_OCTET_STRING),
 	ASN1_SIMPLE(TSSPRIVKEY, privkey, ASN1_OCTET_STRING)

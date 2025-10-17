@@ -31,6 +31,7 @@
 #define OPT_SIGNED_POLICY 0x1fd
 #define OPT_LOCALITY 0x1fc
 #define OPT_SECRET 0x1fb
+#define OPT_DESCRIPTION 0x1fa
 
 static struct option long_options[] = {
 	{"auth", 0, 0, 'a'},
@@ -53,6 +54,7 @@ static struct option long_options[] = {
 	{"import", 1, 0, 'i'},
 	{"restricted", 0, 0, OPT_RESTRICTED },
 	{"secret", 1, 0, OPT_SECRET },
+	{"description", 1, 0, OPT_DESCRIPTION},
 	/*
 	 * The option --deprecated allows us to create old format keys
 	 * for the purposes of testing.  It should never be used in
@@ -110,6 +112,8 @@ usage(char *argv0)
 		"\t--secret <handle>             Tie authorization of the key to the\n"
 		"\t                              Authorization of a different object\n"
 		"\t                              Identified by <handle>.\n"
+		"\t--description <desc>          Specify a description string to be\n"
+		"\t                              embedded in the key file\n"
 		"\n"
 		"Report bugs to " PACKAGE_BUGREPORT "\n",
 		argv0);
@@ -454,6 +458,7 @@ void generate_symmetric(TPMT_PUBLIC *pub, TPMT_SENSITIVE *priv)
 int main(int argc, char **argv)
 {
 	char *filename, *wrap = NULL, *auth = NULL, *policyFilename = NULL;
+	char *description = NULL;
 	int option_index, c;
 	const char *reason;
 	TSS_CONTEXT *tssContext = NULL;
@@ -590,6 +595,9 @@ int main(int argc, char **argv)
 			case OPT_SECRET:
 				secret_handle = strtoul(optarg, NULL, 0);
 				has_policy = 1;
+				break;
+			case OPT_DESCRIPTION:
+				description = optarg;
 				break;
 			default:
 				printf("Unknown option '%c'\n", c);
@@ -969,7 +977,7 @@ int main(int argc, char **argv)
 	tpm2_write_tpmfile(filename, pubkey, pubkey_len,
 			   privkey, privkey_len,
 			   auth == NULL && secret_handle == 0, parent, sk,
-			   version, enc_secret);
+			   version, enc_secret, description);
 	tpm2_free_policy(sk);
 
 	exit(0);

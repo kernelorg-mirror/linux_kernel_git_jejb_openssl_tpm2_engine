@@ -24,6 +24,7 @@
 #define OPT_SIGNED_POLICY 0x1fd
 #define OPT_LOCALITY 0x1fc
 #define OPT_SECRET 0x1fb
+#define OPT_DESCRIPTION 0x1fa
 
 static struct option long_options[] = {
 	{"auth", 0, 0, 'a'},
@@ -41,6 +42,7 @@ static struct option long_options[] = {
 	{"nomigrate", 0, 0, 'm'},
 	{"name-scheme", 1, 0, 'n'},
 	{"import", 1, 0, 'i'},
+	{"description", 1, 0, OPT_DESCRIPTION },
 	{0, 0, 0, 0}
 };
 
@@ -93,6 +95,8 @@ usage(char *argv0)
 		"\t-i, --import <pubkey>         Create an importable key with the outer\n"
 		"                                wrapper encrypted to <pubkey>\n"
 		"\t-c, --policy                  Specify a policy for unsealing the data\n"
+		"\t--description <desc>          Specify a description string to be\n"
+		"\t                              embedded in the key file\n"
 		"\n"
 		"\n"
 		"Report bugs to " PACKAGE_BUGREPORT "\n",
@@ -125,6 +129,7 @@ int main(int argc, char **argv)
 	char *data_auth = NULL, *parent_auth = NULL, *pass = NULL;
 	char *policyFilename = NULL;
 	char *filename;
+	char *description = NULL;
 	uint32_t noda = TPMA_OBJECT_NODA, phandle;
 	TPM_RC rc;
 	TSS_CONTEXT *tssContext = NULL;
@@ -230,6 +235,9 @@ int main(int argc, char **argv)
 		case OPT_SECRET:
 			has_policy = 1;
 			secret_handle = strtoul(optarg, NULL, 0);
+			break;
+		case OPT_DESCRIPTION:
+			description = optarg;
 			break;
 		default:
 			printf("Unknown option '%c'\n", c);
@@ -455,7 +463,7 @@ int main(int argc, char **argv)
 	tpm2_write_tpmfile(filename, pubkey, pubkey_len,
 			   privkey, privkey_len,
 			   data_auth == NULL && secret_handle == 0,
-			   parent, sk, 2, enc_secret);
+			   parent, sk, 2, enc_secret, description);
 
  out_flush:
 	if (tssContext)

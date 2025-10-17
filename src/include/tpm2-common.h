@@ -99,7 +99,8 @@ TPM_HANDLE tpm2_get_parent(TSS_CONTEXT *tssContext, const char *pstr);
 int tpm2_write_tpmfile(const char *file, BYTE *pubkey, int pubkey_len,
 		       BYTE *privkey, int privkey_len, int empty_auth,
 		       TPM_HANDLE parent, STACK_OF(TSSOPTPOLICY) *sk,
-		       int version, ENCRYPTED_SECRET_2B *secret);
+		       int version, ENCRYPTED_SECRET_2B *secret,
+		       const char *description);
 TPM_RC tpm2_parse_policy_file(const char *policy_file,
 			      STACK_OF(TSSOPTPOLICY) *sk,
 			      char *auth, TPMT_HA *digest);
