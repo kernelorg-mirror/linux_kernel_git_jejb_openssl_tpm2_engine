@@ -45,7 +45,7 @@ static struct option long_options[] = {
 void
 usage(char *argv0)
 {
-	fprintf(stdout, "Usage: %s [options] <filename> <nvindex>\n\n"
+	fprintf(stdout, "Usage: %s [options] <filename> [<nvindex>]\n\n"
 		"Options:\n"
 		"\t-b, --auth-parent <pwd>       Specify the parent key password\n"
 		"\t                              (default EmptyAuth)\n"
@@ -100,20 +100,25 @@ int main(int argc, char **argv)
 			break;
 		}
 	}
-	if (optind >= argc - 1) {
-		printf("Too few arguments: Expected filename and nvindex");
+	if (optind >= argc) {
+		printf("Too few arguments: Expected filename");
 		usage(argv[0]);
 	}
 
-	filename = argv[argc - 2];
-	nvindex = strtoul(argv[argc - 1], NULL, 16);
+	if (optind == argc - 2) {
+		filename = argv[argc - 2];
+		nvindex = strtoul(argv[argc - 1], NULL, 16);
+	} else {
+		filename = argv[argc -1];
+		nvindex = 0;
+	}
 
 	if (optind < argc - 2) {
 		printf("Unexpected additional arguments\n");
 		usage(argv[0]);
 	}
 
-	if ((nvindex >> 24) != TPM_HT_PERSISTENT) {
+	if (nvindex && (nvindex >> 24) != TPM_HT_PERSISTENT) {
 		printf("nvindex must have MSO 81\n");
 		exit(1);
 	}
@@ -124,6 +129,30 @@ int main(int argc, char **argv)
 		fprintf(stderr, "Failed to parse file %s\n", filename);
 		exit(1);
 	}
+
+	if (!nvindex) {
+		const TPMT_PUBLIC *pub = &app_data->Public.publicArea;
+
+		if (pub->type == TPM_ALG_KEYEDHASH) {
+			printf("Sealed Data\n");
+		} else if (pub->type == TPM_ALG_RSA) {
+			printf("RSA%d Key\n", pub->parameters.rsaDetail.keyBits ?
+			       pub->parameters.rsaDetail.keyBits: 2048);
+		} else if (pub->type == TPM_ALG_ECC) {
+			printf("EC %s Key\n",
+			       tpm2_curve_name_to_text(pub->parameters.eccDetail.curveID));
+		} else {
+			printf("Unknown\n");
+		}
+
+		printf("Parent: %08x\n", app_data->parent);
+		printf("Password required: %s\n",
+		       app_data->empty_auth ? "no" : "yes");
+		printf("Authorization Policy Required: %s\n",
+		       app_data->pols ? "yes" : "no");
+		goto out_free;
+	}
+
 	if (app_data->pols && !force) {
 		fprintf(stderr, "Warning: key %s has associated policy\n"
 			"Policy keys are hard to use, specify --force if this is really what you want\n",

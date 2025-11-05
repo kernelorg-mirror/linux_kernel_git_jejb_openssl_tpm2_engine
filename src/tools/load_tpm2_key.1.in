@@ -1,10 +1,10 @@
 [name]
-load_tpm2_key - load a tpm2 key at a permanent index
+load_tpm2_key - load a tpm2 key at a permanent index or print information
 
 [description]
 
 Used to load keys created by create_tpm2_key(1) to a permanent
-NV index.
+NV index or print out information about the key file.
 
 The reasons for doing this are either to have an unrestricted key
 always accessible to the TPM without needing a key file or to have a
@@ -25,3 +25,7 @@ as the parent of a new key
     create_tpm2_key --restricted -w key.priv key.tpm
     load_tpm2_key key.tpm 81000101
     create_tpm2_key -p 81000101 newkey.tpm
+
+Show information about a key file
+
+    load_tpm2_key key.tpm
