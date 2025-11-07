@@ -1883,6 +1883,7 @@ int tpm2_load_bf(BIO *bf, struct app_data *app_data, const char *srk_auth)
 	ASN1_OCTET_STRING *privkey;
 	ASN1_OCTET_STRING *secret = NULL;
 	STACK_OF(TSSAUTHPOLICY) *authPolicy;
+	ASN1_UTF8STRING *description;
 
 	tpk = PEM_read_bio_TSSPRIVKEY(bf, NULL, NULL, NULL);
 	if (!tpk) {
@@ -1899,6 +1900,7 @@ int tpm2_load_bf(BIO *bf, struct app_data *app_data, const char *srk_auth)
 		policy = tpk->policy;
 		secret = tpk->secret;
 		authPolicy = tpk->authPolicy;
+		description = tpk->description;
 	} else {
 		tpm2_type = TPM2_LEGACY;
 		BIO_seek(bf, 0);
@@ -1921,6 +1923,7 @@ int tpm2_load_bf(BIO *bf, struct app_data *app_data, const char *srk_auth)
 		privkey = tssl->privkey;
 		policy = tssl->policy;
 		authPolicy = NULL;
+		description = NULL;
 	}
 
 	if (OBJ_obj2txt(oid, sizeof(oid), type, 1) == 0) {
@@ -2053,6 +2056,11 @@ int tpm2_load_bf(BIO *bf, struct app_data *app_data, const char *srk_auth)
 	}
 
 	app_data->empty_auth = empty_auth;
+	if (description) {
+		app_data->description = OPENSSL_malloc(description->length + 1);
+		memcpy(app_data->description, description->data,  description->length);
+		app_data->description[description->length] = '\0';
+	}
 
 	if (!(VAL(app_data->Public.publicArea.objectAttributes) &
 	      TPMA_OBJECT_USERWITHAUTH))
@@ -2155,6 +2163,8 @@ void tpm2_delete(struct app_data *app_data)
 
 	if (app_data->auth)
 		OPENSSL_clear_free(app_data->auth, strlen(app_data->auth));
+	if (app_data->description)
+		OPENSSL_free(app_data->description);
 
 	tpm2_rm_keyfile(app_data->dir, app_data->parent);
 	/* if key was nv key, flush may not have removed file */

@@ -52,6 +52,7 @@ struct app_data {
 	struct policies *pols;
 	int num_pols;
 	int empty_auth;
+	char *description;
 	_Atomic int refs;
 	ENGINE *e;
 };

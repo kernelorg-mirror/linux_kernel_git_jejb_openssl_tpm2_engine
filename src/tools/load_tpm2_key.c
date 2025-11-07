@@ -150,6 +150,9 @@ int main(int argc, char **argv)
 		       app_data->empty_auth ? "no" : "yes");
 		printf("Authorization Policy Required: %s\n",
 		       app_data->pols ? "yes" : "no");
+		if (app_data->description) {
+			printf("Description: %s\n", app_data->description);
+		}
 		goto out_free;
 	}
 
