@@ -1955,6 +1955,11 @@ int tpm2_load_bf(BIO *bf, struct app_data *app_data, const char *srk_auth)
 		goto err;
 	}
 
+	if (tpk->rsaParent == 1) {
+		fprintf(stderr, "constructed RSA parents currently unimplemented\n");
+		goto err;
+	}
+
 	if (empty_auth == -1)
 		/* not present means auth is not empty */
 		empty_auth = 0;
@@ -2334,6 +2339,8 @@ int tpm2_write_tpmfile(const char *file, BYTE *pubkey, int pubkey_len,
 
 		/* standard requires true or not present */
 		k.tpk.emptyAuth = empty_auth ? 0xff : -1;
+		/* we never create RSA parent keys */
+		k.tpk.rsaParent = -1;
 		k.tpk.parent = ASN1_INTEGER_new();
 		ASN1_INTEGER_set(k.tpk.parent, parent);
 
@@ -3555,6 +3562,7 @@ ASN1_SEQUENCE(TSSPRIVKEY) = {
 	ASN1_EXP_OPT(TSSPRIVKEY, secret, ASN1_OCTET_STRING, 2),
 	ASN1_EXP_SEQUENCE_OF_OPT(TSSPRIVKEY, authPolicy, TSSAUTHPOLICY, 3),
 	ASN1_EXP_OPT(TSSPRIVKEY, description, ASN1_UTF8STRING, 4),
+	ASN1_EXP_OPT(TSSPRIVKEY, rsaParent, ASN1_BOOLEAN, 5),
 	ASN1_SIMPLE(TSSPRIVKEY, parent, ASN1_INTEGER),
 	ASN1_SIMPLE(TSSPRIVKEY, pubkey, ASN1_OCTET_STRING),
 	ASN1_SIMPLE(TSSPRIVKEY, privkey, ASN1_OCTET_STRING)
