@@ -111,6 +111,7 @@ An alternate method (rfc include) is described in the references.
     authPolicy  [3] EXPLICIT SEQUENCE OF TPMAuthPolicy OPTIONAL,
     description [4] EXPLICIT UTF8String OPTIONAL,
     rsaParent   [5] EXPLICIT BOOLEAN OPTIONAL,
+    creation    [6] EXPLICIT TPMCreationData OPTIONAL,
     parent      INTEGER,
     pubkey      OCTET STRING,
     privkey     OCTET STRING
@@ -218,6 +219,16 @@ An alternate method (rfc include) is described in the references.
 	    P-256 is used for the primary then this MUST NOT be present.
 	    Given that P-256 primary keys are easier to generate,
 	    implementations SHOULD NOT set this flag.
+	  </t>
+	</section>
+	<section title="creation">
+	  <t>
+	    MAY be present if the user has specifically requested it
+	    and has supplied a list of PCRs (which MAY be empty) to
+	    embed into it. The format is described in <xref
+	    target="creation-data"/>. Keys which are imported from
+	    outside sources do not have Creation Data so for them,
+	    this field MUST be absent.
 	  </t>
 	</section>
 	<section title="parent">
@@ -600,6 +611,94 @@ An alternate method (rfc include) is described in the references.
 	</section>
       </section>
     </section>
+    <section anchor="creation-data" title="Creation Data">
+      <t>
+	Creation data may be used to attest to the state of the TPM at
+	the time the key or sealed data was created, including the
+	values of selected PCRs.  Because creation ticket, which
+	validates the data, contains an internal TPM HMAC, it can only
+	be verified by a TPM2_CertifyCreation operation on the TPM
+	that issued it (so direct TPM access is required).
+      </t>
+      <t>
+	the TPM2B_ATTEST structure, which is output by the
+	TPM2_CertifyCreation operation, can be used to validate the
+	creationData away from the TPM, but since it requires the use
+	of an Attestation Signing Key, the creation of which is beyond
+	the scope of this specification, it is not part of the
+	TPMCreationData.
+      </t>
+      <section title="TPMCreationData Syntax">
+	<sourcecode type="asn.1">
+ TPMCreationData ::= SEQUENCE {
+   creationData    OCTET STRING,
+   creationTicket  OCTET STRING,
+   pcrs            OCTET STRING
+ }
+	</sourcecode>
+	<t>
+	  The fields of TPMCreationData have the following meanings:
+	</t>
+	<section title="creationData">
+	  <t>
+	    MUST contain the TPM2B_CREATION_DATA structure returned by
+	    the TPM2_Create operation that created the key or sealed data.
+	  </t>
+	  <t>
+	    For keys which are derived from internal seeds
+	    creationData.outsideInfo is often the only way to
+	    distinguish different creation events, so implementations
+	    may choose to place unique values like the current time in
+	    this field.  For other keys whose creation cannot be
+	    replicated, this field is not needed to distinguish
+	    creation events and may be used for any application
+	    specific purpose.  If an implementation chooses not to use
+	    this field, then it SHOULD be empty.
+	  </t>
+	</section>
+	<section title="creationTicket">
+	  <t>
+	    MUST contain the TPM_TK_CREATION structure returned by the
+	    TPM2_Create operation that created the key or sealed data.
+	  </t>
+	</section>
+	<section title="pcrs">
+	  <t>
+	    MUST contain a fully marshalled TPML_DIGEST_VALUES
+	    structure containing the PCR values that correspond to the
+	    creationData.pcrDigest and must be in the
+	    creationData.pcrSelect order such that the digest of the
+	    structure excluding the count must match
+	    creationData.pcrDigest.  If no PCRs were selected
+	    (i.e. creationData.pcrSelect.count is zero) then
+	    pcrs.count MUST be zero.
+	  </t>
+	</section>
+      </section>
+      <section title="Implementation Considerations for TPMCreationData">
+	<t>
+	  Key creation (especially for the RSA prime number search)
+	  can take a long time and the reference code in the TCG
+	  library routines specifies that PCR values be collected
+	  after key creation.  Therefore implementations SHOULD always
+	  collect PCR values for creation.pcrs after key creation to
+	  minimize the chance of a mismatch.
+	</t>
+	<t>
+	  Since key creation and PCR collection are not atomic
+	  operations, it is always possible that the PCR values the
+	  TPM saw on creation differ from those collected after this
+	  operation.  Therefore implementations MUST check the hashes
+	  of the collected PCRs against the creationData.pcrDigest
+	  and, since there is no other way of recovering the PCR
+	  values at creation, MUST treat the created key as unusable
+	  if there is a mismatch.  Implementations MAY handle the
+	  mismatch either by signalling an error and letting the user
+	  retry key creation or by retrying the creation and PCR
+	  collection internally.
+	</t>
+      </section>
+    </section>
     <section anchor="implementation" title="Implementation Considerations">
       <t>
 	Implementations SHOULD support all TCG mandated algorithms,
@@ -822,6 +921,12 @@ An alternate method (rfc include) is described in the references.
    id-sealedkey
  )
 
+ TPMCreationData ::= SEQUENCE {
+   creationData    OCTET STRING,
+   creationTicket  OCTET STRING,
+   pcrs            OCTET STRING
+ }
+
  TPMKey ::= SEQUENCE {
    type        TPMKeyType,
    emptyAuth   [0] EXPLICIT BOOLEAN OPTIONAL,
@@ -830,6 +935,7 @@ An alternate method (rfc include) is described in the references.
    authPolicy  [3] EXPLICIT SEQUENCE OF TPMAuthPolicy OPTIONAL,
    description [4] EXPLICIT UTF8String OPTIONAL,
    rsaParent   [5] EXPLICIT BOOLEAN OPTIONAL,
+   creation    [6] EXPLICIT TPMCreationData OPTIONAL,
    parent      INTEGER,
    pubkey      OCTET STRING,
    privkey     OCTET STRING
