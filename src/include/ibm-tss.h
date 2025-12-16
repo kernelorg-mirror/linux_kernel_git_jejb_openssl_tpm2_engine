@@ -93,7 +93,8 @@ static inline TPM_RC
 tpm2_Create(TSS_CONTEXT *tssContext, TPM_HANDLE parentHandle,
 	    TPM2B_SENSITIVE_CREATE *inSensitive, TPM2B_PUBLIC *inPublic,
 	    PRIVATE_2B *outPrivate, TPM2B_PUBLIC *outPublic,
-	    TPM_HANDLE auth, const char *authVal)
+	    TPM_HANDLE auth, const char *authVal, TPML_PCR_SELECTION *pcrs,
+	    TPM2B_CREATION_DATA *creationData, TPMT_TK_CREATION *creationTicket)
 {
 	Create_In cin;
 	Create_Out cout;
@@ -103,7 +104,10 @@ tpm2_Create(TSS_CONTEXT *tssContext, TPM_HANDLE parentHandle,
 	cin.inSensitive = *inSensitive;
 	cin.inPublic = *inPublic;
 	cin.outsideInfo.t.size = 0;
-	cin.creationPCR.count = 0;
+	if (pcrs)
+		cin.creationPCR = *pcrs;
+	else
+		cin.creationPCR.count = 0;
 
 	rc = TSS_Execute(tssContext,
 			 (RESPONSE_PARAMETERS *)&cout,
@@ -115,6 +119,10 @@ tpm2_Create(TSS_CONTEXT *tssContext, TPM_HANDLE parentHandle,
 
 	*outPrivate = cout.outPrivate.t;
 	*outPublic = cout.outPublic;
+	if (creationData)
+		*creationData = cout.creationData;
+	if (creationTicket)
+		*creationTicket = cout.creationTicket;
 
 	return rc;
 }

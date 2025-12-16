@@ -438,7 +438,8 @@ int main(int argc, char **argv)
 	}
 
 	rc = tpm2_Create(tssContext, phandle, &inSensitive, &inPublic,
-			 &outPrivate, &outPublic, authHandle, parent_auth);
+			 &outPrivate, &outPublic, authHandle, parent_auth,
+			 NULL, NULL, NULL);
 
 	if (rc) {
 		reason = "TPM2_Create";

@@ -202,6 +202,9 @@ TSS_CONVERT_MARSHAL(UINT32, *)
 #define Tss2_MU_TPM_HANDLE_Marshal Tss2_MU_TPM2_HANDLE_Marshal
 TSS_CONVERT_MARSHAL(TPM_HANDLE, *)
 #define TSS_TPM_CC_Marshal TSS_UINT32_Marshal
+TSS_CONVERT_MARSHAL(TPM2B_CREATION_DATA, )
+TSS_CONVERT_MARSHAL(TPMT_TK_CREATION, )
+TSS_CONVERT_MARSHAL(TPML_DIGEST_VALUES, )
 
 TSS_CONVERT_UNMARSHAL(TPMS_ATTEST, )
 TSS_CONVERT_UNMARSHAL(TPML_PCR_SELECTION, )
@@ -742,23 +745,30 @@ static inline TPM_RC
 tpm2_Create(TSS_CONTEXT *tssContext, TPM_HANDLE parentHandle,
 	    TPM2B_SENSITIVE_CREATE *inSensitive, TPM2B_PUBLIC *inPublic,
 	    PRIVATE_2B *outPrivate, TPM2B_PUBLIC *outPublic,
-	    TPM_HANDLE auth, const char *authVal)
+	    TPM_HANDLE auth, const char *authVal, TPML_PCR_SELECTION *pcrs,
+	    TPM2B_CREATION_DATA *pCreationData,
+	    TPMT_TK_CREATION *pCreationTicket)
 {
 	TPM_RC rc;
 	PRIVATE_2B *opriv;
 	TPM2B_PUBLIC *opub;
 	DATA_2B outsideInfo;
 	TPML_PCR_SELECTION creationPCR;
+	TPM2B_CREATION_DATA *creationData;
+	TPMT_TK_CREATION *creationTicket;
 
 	outsideInfo.size = 0;
-	creationPCR.count = 0;
+	if (pcrs)
+		creationPCR = *pcrs;
+	else
+		creationPCR.count = 0;
 
 	intel_auth_helper(tssContext, parentHandle, authVal);
 	intel_sess_helper(tssContext, auth, TPMA_SESSION_DECRYPT);
 	rc = Esys_Create(tssContext, parentHandle, auth,
 			 ESYS_TR_NONE, ESYS_TR_NONE, inSensitive,
 			 inPublic, &outsideInfo, &creationPCR, &opriv,
-			 &opub, NULL, NULL, NULL);
+			 &opub, &creationData, NULL, &creationTicket);
 
 	if (rc)
 		return rc;
@@ -767,6 +777,13 @@ tpm2_Create(TSS_CONTEXT *tssContext, TPM_HANDLE parentHandle,
 	free(opub);
 	*outPrivate = *opriv;
 	free(opriv);
+
+	if (pCreationData)
+		*pCreationData = *creationData;
+	free(creationData);
+	if (pCreationTicket)
+		*pCreationTicket = *creationTicket;
+	free(creationTicket);
 
 	return rc;
 }
