@@ -977,7 +977,8 @@ int main(int argc, char **argv)
 	tpm2_write_tpmfile(filename, pubkey, pubkey_len,
 			   privkey, privkey_len,
 			   auth == NULL && secret_handle == 0, parent, sk,
-			   version, enc_secret, description);
+			   version, enc_secret, description,
+			   NULL, NULL, NULL);
 	tpm2_free_policy(sk);
 
 	exit(0);

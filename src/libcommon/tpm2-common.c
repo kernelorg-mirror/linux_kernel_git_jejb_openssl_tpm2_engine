@@ -2283,7 +2283,10 @@ int tpm2_write_tpmfile(const char *file, BYTE *pubkey, int pubkey_len,
 		       BYTE *privkey, int privkey_len, int empty_auth,
 		       TPM_HANDLE parent, STACK_OF(TSSOPTPOLICY) *sk,
 		       int version, ENCRYPTED_SECRET_2B *secret,
-		       const char *description)
+		       const char *description,
+		       TPM2B_CREATION_DATA *creationData,
+		       TPMT_TK_CREATION *creationTicket,
+		       TPML_DIGEST_VALUES *pcrValues)
 {
 	union {
 		TSSLOADABLE tssl;
@@ -2312,6 +2315,8 @@ int tpm2_write_tpmfile(const char *file, BYTE *pubkey, int pubkey_len,
 
 		PEM_write_bio_TSSLOADABLE(outb, &k.tssl);
 	} else {
+		TSSCREATIONDATA cd = { 0 };
+
 		if (version == 2) {
 			k.tpk.type = OBJ_txt2obj(OID_sealedData, 1);
 		} else if (secret) {
@@ -2335,6 +2340,30 @@ int tpm2_write_tpmfile(const char *file, BYTE *pubkey, int pubkey_len,
 			k.tpk.description = ASN1_UTF8STRING_new();
 			ASN1_STRING_set(k.tpk.description, description,
 					strlen(description));
+		}
+
+		if (pcrValues) {
+			BYTE buf[2048];
+			BYTE *buffer = buf;
+			INT32 size = sizeof(buf);
+			UINT16 written = 0;
+
+			TSS_TPM2B_CREATION_DATA_Marshal(creationData, &written, &buffer, &size);
+			cd.creationData = ASN1_OCTET_STRING_new();
+			ASN1_STRING_set(cd.creationData, buf, written);
+			buffer = buf;
+			size = sizeof(buf);
+			written = 0;
+			TSS_TPMT_TK_CREATION_Marshal(creationTicket, &written, &buffer, &size);
+			cd.creationTicket = ASN1_OCTET_STRING_new();
+			ASN1_STRING_set(cd.creationTicket, buf, written);
+			buffer = buf;
+			size = sizeof(buf);
+			written = 0;
+			TSS_TPML_DIGEST_VALUES_Marshal(pcrValues, &written, &buffer, &size);
+			cd.pcrs = ASN1_OCTET_STRING_new();
+			ASN1_STRING_set(cd.pcrs, buf, written);
+			k.tpk.creation = &cd;
 		}
 
 		/* standard requires true or not present */
@@ -3546,6 +3575,12 @@ ASN1_SEQUENCE(TSSAUTHPOLICY) = {
 	ASN1_EXP_SEQUENCE_OF(TSSAUTHPOLICY, policy, TSSOPTPOLICY, 1)
 } ASN1_SEQUENCE_END(TSSAUTHPOLICY)
 
+ASN1_SEQUENCE(TSSCREATIONDATA) = {
+	ASN1_SIMPLE(TSSCREATIONDATA, creationData, ASN1_OCTET_STRING),
+	ASN1_SIMPLE(TSSCREATIONDATA, creationTicket, ASN1_OCTET_STRING),
+	ASN1_SIMPLE(TSSCREATIONDATA, pcrs, ASN1_OCTET_STRING)
+} ASN1_SEQUENCE_END(TSSCREATIONDATA)
+
 ASN1_SEQUENCE(TSSLOADABLE) = {
 	ASN1_SIMPLE(TSSLOADABLE, type, ASN1_OBJECT),
 	ASN1_EXP_OPT(TSSLOADABLE, emptyAuth, ASN1_BOOLEAN, 0),
@@ -3563,6 +3598,7 @@ ASN1_SEQUENCE(TSSPRIVKEY) = {
 	ASN1_EXP_SEQUENCE_OF_OPT(TSSPRIVKEY, authPolicy, TSSAUTHPOLICY, 3),
 	ASN1_EXP_OPT(TSSPRIVKEY, description, ASN1_UTF8STRING, 4),
 	ASN1_EXP_OPT(TSSPRIVKEY, rsaParent, ASN1_BOOLEAN, 5),
+	ASN1_EXP_OPT(TSSPRIVKEY, creation, TSSCREATIONDATA, 6),
 	ASN1_SIMPLE(TSSPRIVKEY, parent, ASN1_INTEGER),
 	ASN1_SIMPLE(TSSPRIVKEY, pubkey, ASN1_OCTET_STRING),
 	ASN1_SIMPLE(TSSPRIVKEY, privkey, ASN1_OCTET_STRING)

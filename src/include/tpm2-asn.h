@@ -55,6 +55,15 @@ typedef struct {
 	STACK_OF(TSSOPTPOLICY) *policy;
 } TSSAUTHPOLICY;
 
+/*
+ * Sequence supporting creation data
+ */
+typedef struct {
+	ASN1_OCTET_STRING *creationData;
+	ASN1_OCTET_STRING *creationTicket;
+	ASN1_OCTET_STRING *pcrs;
+} TSSCREATIONDATA;
+
 #if OPENSSL_VERSION_NUMBER < 0x10100000
 DECLARE_STACK_OF(TSSAUTHPOLICY);
 #define sk_TSSAUTHPOLICY_new_null() SKM_sk_new_null(TSSAUTHPOLICY)
@@ -94,6 +103,7 @@ DEFINE_STACK_OF(TSSAUTHPOLICY);
  *	authPolicy	[3] EXPLICIT SEQUENCE OF TPMAuthPolicy OPTIONAL
  *	description	[4] EXPLICIT UTF8String OPTIONAL
  *	rsaParent	[5] EXPLICIT BOOLEAN OPTIONAL
+ *	creation	[6] EXPLICIT TPMCreationData OPTIONAL
  *	parent		INTEGER
  *	pubkey		OCTET STRING
  *	privkey		OCTET STRING
@@ -117,6 +127,7 @@ typedef struct {
 	STACK_OF(TSSAUTHPOLICY) *authPolicy;
 	ASN1_UTF8STRING *description;
 	ASN1_BOOLEAN rsaParent;
+	TSSCREATIONDATA *creation;
 	ASN1_INTEGER *parent;
 	ASN1_OCTET_STRING *pubkey;
 	ASN1_OCTET_STRING *privkey;
