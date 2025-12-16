@@ -2808,6 +2808,10 @@ void tpm2_get_pcr_lock(TPML_PCR_SELECTION *pcrs, char *arg)
 	char *bankstr = arg;
 	int bank;
 
+	if (strcmp("-", arg) == 0)
+		/* caller should have set count to zero */
+		return;
+
 	if (sep) {
 		*sep = '\0';
 		arg = sep + 1;
@@ -2822,8 +2826,8 @@ void tpm2_get_pcr_lock(TPML_PCR_SELECTION *pcrs, char *arg)
 	update_pcrs(pcrs, bank, arg);
 }
 
-static int hash_print(const char *hash, int start, BYTE val, int k,
-		      TPML_DIGEST *dl, EVP_MD_CTX *ctx)
+static int hash_print(TPM_ALG_ID hash, int start, BYTE val, int k,
+		      TPML_DIGEST *dl, EVP_MD_CTX *ctx, TPML_DIGEST_VALUES *dv)
 {
 	int i, j;
 
@@ -2835,34 +2839,85 @@ static int hash_print(const char *hash, int start, BYTE val, int k,
 			continue;
 
 		d = &dl->digests[k++];
+		if (dv) {
+			TPMT_HA *h = &dv->digests[dv->count++];
+
+			h->hashAlg = hash;
+			memcpy(&h->digest, VAL_2B_P(d, buffer), VAL_2B_P(d, size));
+		}
 		db = VAL_2B_P(d, buffer);
 		EVP_DigestUpdate(ctx, VAL_2B_P(d, buffer), VAL_2B_P(d, size));
-		printf("%s: %02d: ", hash, start + i);
-		for (j = 0; j < VAL_2B_P(d, size); j++) {
-			printf("%02x", db[j]);
+		if (!dv) {
+			printf("%s: %02d: ", get_hash_by_alg(hash), start + i);
+			for (j = 0; j < VAL_2B_P(d, size); j++) {
+				printf("%02x", db[j]);
+			}
+			printf("\n");
 		}
-		printf("\n");
 	}
 	return k;
 }
 
 static void pcr_digests_process(TPML_PCR_SELECTION *in, TPML_PCR_SELECTION *out,
-				TPML_DIGEST *d, EVP_MD_CTX *ctx)
+				TPML_DIGEST *d, EVP_MD_CTX *ctx, TPML_DIGEST_VALUES *dv)
 {
 	int i, j, k = 0;
 
 	for (i = 0; i < in->count; i++) {
-		const char *hash = get_hash_by_alg(out->pcrSelections[i].hash);
-
 		for (j = 0; j < MAX_TPM_PCRS_ARRAY; j++) {
 			in->pcrSelections[i].pcrSelect[j] &=
 				~out->pcrSelections[i].pcrSelect[j];
 
-			k = hash_print(hash, j * 8,
+			k = hash_print(out->pcrSelections[i].hash, j * 8,
 				       out->pcrSelections[i].pcrSelect[j],
-				       k, d, ctx);
+				       k, d, ctx, dv);
 		}
 	}
+}
+
+TPM_RC tpm2_pcrs_get_digests(TSS_CONTEXT *tssContext,
+			     TPML_PCR_SELECTION pcrread, TPM_ALG_ID hash_alg,
+			     DIGEST_2B *pcrDigest, TPML_DIGEST_VALUES *dv)
+{
+	TPM_RC rc;
+	TPML_PCR_SELECTION pcrreturn;
+	TPML_DIGEST pcr_digests;
+	EVP_MD_CTX *ctx = EVP_MD_CTX_create();
+
+	EVP_DigestInit_ex(ctx, tpm2_md(hash_alg), NULL);
+	for (;;) {
+		rc = tpm2_PCR_Read(tssContext, &pcrread, &pcrreturn, &pcr_digests);
+		if (pcr_digests.count == 0 || rc != TPM_RC_SUCCESS)
+			break;
+
+		pcr_digests_process(&pcrread, &pcrreturn, &pcr_digests, ctx, dv);
+	}
+
+	EVP_DigestFinal_ex(ctx, pcrDigest->buffer, NULL);
+	pcrDigest->size = TSS_GetDigestSize(hash_alg);
+	EVP_MD_CTX_destroy(ctx);
+
+	return rc;
+}
+
+int tpm2_count_pcrs(TPML_PCR_SELECTION *pcrs)
+{
+	int count = 0;
+
+	if (!pcrs)
+		return 0;
+
+	for (int i = 0; i < pcrs->count; i++) {
+		for (int j = 0; j < MAX_TPM_PCRS_ARRAY; j++) {
+			uint8_t val = pcrs->pcrSelections[i].pcrSelect[j];
+
+			while (val > 0) {
+				val &= val - 1;
+				count++;
+			}
+		}
+	}
+	return count;
 }
 
 TPM_RC tpm2_pcr_lock_policy(TSS_CONTEXT *tssContext,
@@ -2878,25 +2933,8 @@ TPM_RC tpm2_pcr_lock_policy(TSS_CONTEXT *tssContext,
 	const TPM_CC cc = TPM_CC_PolicyPCR;
 	DIGEST_2B pcrDigest;
 	BYTE *buffer = buf;
-	TPML_PCR_SELECTION pcrread, pcrreturn;
-	TPML_DIGEST pcr_digests;
-	EVP_MD_CTX *ctx = EVP_MD_CTX_create();
 
-	EVP_DigestInit_ex(ctx, tpm2_md(digest->hashAlg), NULL);
-
-	pcrread = *pcrs;
-
-	for (;;) {
-		rc = tpm2_PCR_Read(tssContext, &pcrread, &pcrreturn, &pcr_digests);
-		if (pcr_digests.count == 0 || rc != TPM_RC_SUCCESS)
-			break;
-
-		pcr_digests_process(&pcrread, &pcrreturn, &pcr_digests, ctx);
-	}
-
-	EVP_DigestFinal_ex(ctx, pcrDigest.buffer, NULL);
-	pcrDigest.size = TSS_GetDigestSize(digest->hashAlg);
-	EVP_MD_CTX_destroy(ctx);
+	rc = tpm2_pcrs_get_digests(tssContext, *pcrs, digest->hashAlg, &pcrDigest, NULL);
 
 	if (rc)
 		return rc;

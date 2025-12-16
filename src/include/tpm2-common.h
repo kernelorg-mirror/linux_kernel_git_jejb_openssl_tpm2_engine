@@ -153,4 +153,8 @@ int tpm2_rm_signed_policy(char *tpmkey, int rmnum);
 int tpm2_get_signed_policy(char *tpmkey, STACK_OF(TSSAUTHPOLICY) **sk);
 void bin2hex(char *dst, const unsigned char *src, size_t count);
 void tpm2_get_hexname(char hexname[MAX_HEXNAME], TPM2B_PUBLIC *pub);
+int tpm2_count_pcrs(TPML_PCR_SELECTION *pcrs);
+TPM_RC tpm2_pcrs_get_digests(TSS_CONTEXT *tssContext,
+			     TPML_PCR_SELECTION pcrread, TPM_ALG_ID hash_alg,
+			     DIGEST_2B *pcrDigest, TPML_DIGEST_VALUES *dv);
 #endif
