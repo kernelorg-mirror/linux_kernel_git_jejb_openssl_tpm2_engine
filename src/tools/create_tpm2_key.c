@@ -32,6 +32,7 @@
 #define OPT_LOCALITY 0x1fc
 #define OPT_SECRET 0x1fb
 #define OPT_DESCRIPTION 0x1fa
+#define OPT_CREATION 0x1f9
 
 static struct option long_options[] = {
 	{"auth", 0, 0, 'a'},
@@ -55,6 +56,7 @@ static struct option long_options[] = {
 	{"restricted", 0, 0, OPT_RESTRICTED },
 	{"secret", 1, 0, OPT_SECRET },
 	{"description", 1, 0, OPT_DESCRIPTION},
+	{"creation-data", 1, 0, OPT_CREATION},
 	/*
 	 * The option --deprecated allows us to create old format keys
 	 * for the purposes of testing.  It should never be used in
@@ -114,6 +116,8 @@ usage(char *argv0)
 		"\t                              Identified by <handle>.\n"
 		"\t--description <desc>          Specify a description string to be\n"
 		"\t                              embedded in the key file\n"
+		"\t--creation-data <pcrs>        request creation data with the given\n"
+		"\t                              pcr list"
 		"\n"
 		"Report bugs to " PACKAGE_BUGREPORT "\n",
 		argv0);
@@ -492,8 +496,12 @@ int main(int argc, char **argv)
 	int restricted = 0;
 	char *parent_str = NULL;
 	TPML_PCR_SELECTION pcr_lock = { 0 };
+	TPML_PCR_SELECTION *creation_pcrs = NULL, tmp_tpml = { 0 };
 	int has_policy = 0, has_locality = 0;
 	UINT8 locality = 0;
+	TPM2B_CREATION_DATA creationData;
+	TPMT_TK_CREATION creationTicket;
+	TPML_DIGEST_VALUES *pcrValues = NULL;
 
 	OpenSSL_add_all_digests();
 	/* may be needed to decrypt the key */
@@ -599,6 +607,10 @@ int main(int argc, char **argv)
 			case OPT_DESCRIPTION:
 				description = optarg;
 				break;
+			case OPT_CREATION:
+				tpm2_get_pcr_lock(&tmp_tpml, optarg);
+				creation_pcrs = &tmp_tpml;
+				break;
 			default:
 				printf("Unknown option '%c'\n", c);
 				usage(argv[0]);
@@ -624,6 +636,11 @@ int main(int argc, char **argv)
 	} else if (!key_size && !wrap) {
 		/* for internal create, use default key size */
 		key_size = 2048;
+	}
+
+	if (wrap && creation_pcrs) {
+		fprintf(stderr, "creation data can't be added to wrapped keys\n");
+		usage(argv[0]);
 	}
 
 	if (rsa == 1 && ecc != TPM_ECC_NONE) {
@@ -947,12 +964,20 @@ int main(int argc, char **argv)
 
 		rc = tpm2_Create(tssContext, phandle, &inSensitive,
 				 &objectPublic, &outPrivate, &outPublic,
-				 authHandle, parent_auth, NULL, NULL, NULL);
+				 authHandle, parent_auth, creation_pcrs,
+				 &creationData, &creationTicket);
 
 		if (rc) {
 			reason = "TPM2_Create";
 			/* failure means auth handle is not flushed */
 			tpm2_flush_handle(tssContext, authHandle);
+			goto out_flush;
+		}
+
+		if (tpm2_check_creation_pcrs(tssContext, creation_pcrs,
+					     &creationData, &pcrValues)) {
+			rc = NOT_TPM_ERROR;
+			reason = "creation data PCR mismatch";
 			goto out_flush;
 		}
 
@@ -978,7 +1003,7 @@ int main(int argc, char **argv)
 			   privkey, privkey_len,
 			   auth == NULL && secret_handle == 0, parent, sk,
 			   version, enc_secret, description,
-			   NULL, NULL, NULL);
+			   &creationData, &creationTicket, pcrValues);
 	tpm2_free_policy(sk);
 
 	exit(0);

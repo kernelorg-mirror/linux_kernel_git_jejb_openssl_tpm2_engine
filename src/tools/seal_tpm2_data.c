@@ -25,6 +25,7 @@
 #define OPT_LOCALITY 0x1fc
 #define OPT_SECRET 0x1fb
 #define OPT_DESCRIPTION 0x1fa
+#define OPT_CREATION 0x1f9
 
 static struct option long_options[] = {
 	{"auth", 0, 0, 'a'},
@@ -43,6 +44,7 @@ static struct option long_options[] = {
 	{"name-scheme", 1, 0, 'n'},
 	{"import", 1, 0, 'i'},
 	{"description", 1, 0, OPT_DESCRIPTION },
+	{"creation-data", 1, 0, OPT_CREATION},
 	{0, 0, 0, 0}
 };
 
@@ -97,6 +99,8 @@ usage(char *argv0)
 		"\t-c, --policy                  Specify a policy for unsealing the data\n"
 		"\t--description <desc>          Specify a description string to be\n"
 		"\t                              embedded in the key file\n"
+		"\t--creation-data <pcrs>        request creation data with the given\n"
+		"\t                              pcr list"
 		"\n"
 		"\n"
 		"Report bugs to " PACKAGE_BUGREPORT "\n",
@@ -158,6 +162,10 @@ int main(int argc, char **argv)
 	char *signed_policy = NULL;
 	ENCRYPTED_SECRET_2B secret, *enc_secret = NULL;
 	int has_locality = 0, locality = 0;
+	TPML_PCR_SELECTION *creation_pcrs = NULL, tmp_tpml = { 0 };
+	TPM2B_CREATION_DATA creationData;
+	TPMT_TK_CREATION creationTicket;
+	TPML_DIGEST_VALUES *pcrValues = NULL;
 
 	pcr_lock.count = 0;
 
@@ -239,6 +247,10 @@ int main(int argc, char **argv)
 		case OPT_DESCRIPTION:
 			description = optarg;
 			break;
+		case OPT_CREATION:
+			tpm2_get_pcr_lock(&tmp_tpml, optarg);
+			creation_pcrs = &tmp_tpml;
+			break;
 		default:
 			printf("Unknown option '%c'\n", c);
 			usage(argv[0]);
@@ -264,6 +276,11 @@ int main(int argc, char **argv)
 
 	if (pcr_lock.count != 0 && import) {
 		fprintf(stderr, "cannot specify pcr lock and import because pcrs may not be correct\n");
+		exit(1);
+	}
+
+	if (import && creation_pcrs) {
+		fprintf(stderr, "cannot get creation data when creating importable\n");
 		exit(1);
 	}
 
@@ -439,12 +456,19 @@ int main(int argc, char **argv)
 
 	rc = tpm2_Create(tssContext, phandle, &inSensitive, &inPublic,
 			 &outPrivate, &outPublic, authHandle, parent_auth,
-			 NULL, NULL, NULL);
+			 creation_pcrs, &creationData, &creationTicket);
 
 	if (rc) {
 		reason = "TPM2_Create";
 		/* failure means auth handle is not flushed */
 		tpm2_flush_handle(tssContext, authHandle);
+		goto out_flush;
+	}
+
+	if (tpm2_check_creation_pcrs(tssContext, creation_pcrs,
+				     &creationData, &pcrValues)) {
+		rc = NOT_TPM_ERROR;
+		reason = "creation data PCR mismatch";
 		goto out_flush;
 	}
 
@@ -465,7 +489,7 @@ int main(int argc, char **argv)
 			   privkey, privkey_len,
 			   data_auth == NULL && secret_handle == 0,
 			   parent, sk, 2, enc_secret, description,
-			   NULL, NULL, NULL);
+			   &creationData, &creationTicket, pcrValues);
 
  out_flush:
 	if (tssContext)

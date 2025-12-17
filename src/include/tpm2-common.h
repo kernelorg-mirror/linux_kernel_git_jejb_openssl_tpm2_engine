@@ -157,4 +157,8 @@ int tpm2_count_pcrs(TPML_PCR_SELECTION *pcrs);
 TPM_RC tpm2_pcrs_get_digests(TSS_CONTEXT *tssContext,
 			     TPML_PCR_SELECTION pcrread, TPM_ALG_ID hash_alg,
 			     DIGEST_2B *pcrDigest, TPML_DIGEST_VALUES *dv);
+int tpm2_check_creation_pcrs(TSS_CONTEXT *tssContext,
+			     TPML_PCR_SELECTION *creation_pcrs,
+			     TPM2B_CREATION_DATA *creationData,
+			     TPML_DIGEST_VALUES **pcrValues);
 #endif

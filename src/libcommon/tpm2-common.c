@@ -3540,6 +3540,29 @@ TPM_RC tpm2_put_hexname(NAME_2B *name, char hexname[MAX_HEXNAME])
 	return 0;
 }
 
+/* returns true if the creation pcrs don't match the current values */
+int tpm2_check_creation_pcrs(TSS_CONTEXT *tssContext,
+			     TPML_PCR_SELECTION *creation_pcrs,
+			     TPM2B_CREATION_DATA *creationData,
+			     TPML_DIGEST_VALUES **pcrValues)
+{
+	int count = tpm2_count_pcrs(creation_pcrs);
+	DIGEST_2B d;
+
+	if (!creation_pcrs)
+		return 0;
+
+	*pcrValues = malloc(sizeof((*pcrValues)->count) +
+			    count*sizeof((*pcrValues)->digests[0]));
+	(*pcrValues)->count = 0;
+	tpm2_pcrs_get_digests(tssContext, *creation_pcrs,
+			      name_alg, &d, *pcrValues);
+	if (memcmp(d.buffer, VAL_2B(creationData->creationData.pcrDigest, buffer),
+		   VAL_2B(creationData->creationData.pcrDigest, size)) != 0) {
+		return 1;
+	}
+	return 0;
+}
 static __attribute__((constructor)) void tpm2_init(void)
 {
 	int fd;
