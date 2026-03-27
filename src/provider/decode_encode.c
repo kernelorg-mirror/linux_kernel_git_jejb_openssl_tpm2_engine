@@ -72,7 +72,7 @@ static int tpm2_pkey_decode(void *ctx, OSSL_CORE_BIO *cin, int selection,
 	if (ad->Public.publicArea.type != alg)
 		goto out_free;
 
-	if (selection & OSSL_KEYMGMT_SELECT_PRIVATE_KEY) {
+	if (selection == 0 || (selection & OSSL_KEYMGMT_SELECT_PRIVATE_KEY)) {
 		if (!ad->empty_auth) {
 			char pass[SHA512_DIGEST_LENGTH];
 			size_t len;
