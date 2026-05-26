@@ -1884,6 +1884,7 @@ int tpm2_load_bf(BIO *bf, struct app_data *app_data, const char *srk_auth)
 	ASN1_OCTET_STRING *secret = NULL;
 	STACK_OF(TSSAUTHPOLICY) *authPolicy;
 	ASN1_UTF8STRING *description;
+	int rsaParent;
 
 	tpk = PEM_read_bio_TSSPRIVKEY(bf, NULL, NULL, NULL);
 	if (!tpk) {
@@ -1901,6 +1902,7 @@ int tpm2_load_bf(BIO *bf, struct app_data *app_data, const char *srk_auth)
 		secret = tpk->secret;
 		authPolicy = tpk->authPolicy;
 		description = tpk->description;
+		rsaParent = tpk->rsaParent;
 	} else {
 		tpm2_type = TPM2_LEGACY;
 		BIO_seek(bf, 0);
@@ -1924,6 +1926,7 @@ int tpm2_load_bf(BIO *bf, struct app_data *app_data, const char *srk_auth)
 		policy = tssl->policy;
 		authPolicy = NULL;
 		description = NULL;
+		rsaParent = 0;
 	}
 
 	if (OBJ_obj2txt(oid, sizeof(oid), type, 1) == 0) {
@@ -1955,7 +1958,7 @@ int tpm2_load_bf(BIO *bf, struct app_data *app_data, const char *srk_auth)
 		goto err;
 	}
 
-	if (tpk->rsaParent == 1) {
+	if (rsaParent == 1) {
 		fprintf(stderr, "constructed RSA parents currently unimplemented\n");
 		goto err;
 	}
