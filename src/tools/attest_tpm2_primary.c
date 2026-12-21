@@ -801,7 +801,7 @@ int main(int argc, char **argv)
 	while (1) {
 		int option_index = 0, c;
 
-		c = getopt_long(argc, argv, "ak:EA:C:n:f:o",
+		c = getopt_long(argc, argv, "ak:EA:C:n:f:oh",
 				long_options, &option_index);
 		if (c == -1)
 			break;
