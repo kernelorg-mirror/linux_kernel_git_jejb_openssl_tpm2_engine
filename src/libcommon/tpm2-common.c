@@ -3537,8 +3537,9 @@ TPM_RC tpm2_put_hexname(NAME_2B *name, char hexname[MAX_HEXNAME])
 	if (len == 0)
 		return NOT_TPM_ERROR;
 
-	for (i = 0; i < len; i++)
-		sscanf(&hexname[(i<<1) + 3], "%02hhx", &name->name[i]);
+	name->size = len + 2;	/* algorithm + hash */
+	for (i = 0; i < name->size; i++)
+		sscanf(&hexname[(i<<1)], "%02hhx", &name->name[i]);
 
 	return 0;
 }
@@ -3566,11 +3567,16 @@ int tpm2_check_creation_pcrs(TSS_CONTEXT *tssContext,
 	}
 	return 0;
 }
+
 static __attribute__((constructor)) void tpm2_init(void)
 {
 	int fd;
 	char *null_file = getenv("TPM_NULL_NAME");
+	char *skip_check = getenv("TPM_SKIP_NULL_CHECK");
 	int require_null;
+
+	if (skip_check)
+		return;
 
 	if (null_file) {
 		require_null = 1;

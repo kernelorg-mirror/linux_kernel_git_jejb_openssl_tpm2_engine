@@ -4,6 +4,9 @@ set -x
 # remove any prior TPM contents
 rm -f NVChip h*.bin *.permall
 
+# skip null tests (file initialized in here)
+export TPM_SKIP_NULL_CHECK=1
+
 OPENSSL_CONF=/dev/null
 start_tpm()
 {

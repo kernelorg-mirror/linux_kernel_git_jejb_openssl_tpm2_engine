@@ -1,6 +1,8 @@
 #!/bin/bash
 set -x
 
+# null seed not yet initialized, so skip check
+export TPM_SKIP_NULL_CHECK=1
 [ -f /etc/os-release ] && source /etc/os-release
 ##
 # The version of Intel TSS on ubuntu crashes if no emulator is running

@@ -43,6 +43,7 @@ AM_TESTS_ENVIRONMENT = TPM_INTERFACE_TYPE=socsim; export TPM_INTERFACE_TYPE; \
 	srcdir=$(abs_srcdir); export srcdir; \
 	bindir=$(abs_srcdir)/../../src/tools; export bindir; \
 	testdir=$(abs_srcdir)/..; export testdir; \
+	TPM_NULL_NAME=${abs_srcdir}/../null.name; export TPM_NULL_NAME \
 	OPENSSL_CONF=$(abs_srcdir)/openssl.cnf; export OPENSSL_CONF; \
 	TSSTYPE=@TSSTYPE@; export TSSTYPE; \
 	ENGINE="-provider default -provider-path $(abs_srcdir)/../../src/provider/.libs -provider libtpm2"; export ENGINE; \
