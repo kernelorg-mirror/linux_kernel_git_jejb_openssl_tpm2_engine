@@ -5,7 +5,8 @@ TESTS += ../start_sw_tpm.sh
 if HAVE_IBM_TSS
 TESTS += ../check_tpm_directory.sh
 endif
-TESTS += ../check_curves.sh \
+TESTS += ../check_null_seed.sh \
+	../check_curves.sh \
 	../create_tpm_key.sh \
 	../create_tpm_key_auth.sh \
 	../check_auth.sh \
