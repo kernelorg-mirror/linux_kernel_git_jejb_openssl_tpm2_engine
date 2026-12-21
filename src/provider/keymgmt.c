@@ -177,7 +177,7 @@ static int tpm2_keymgmt_import(void *key, int selection,
 	EC_POINT *pt;
 	BIGNUM *x, *y;
 	TPMS_ECC_POINT *tpt = &ad->Public.publicArea.unique.ecc;
-	int order;
+	int order = 0;
 	int ret = 1;
 
 	if ((selection & OSSL_KEYMGMT_SELECT_PUBLIC_KEY) == 0)
