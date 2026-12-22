@@ -316,26 +316,38 @@ An alternate method (rfc include) is described in the references.
 	</section>
 	<section title="CommandPolicy">
 	  <t>
-	    This is a binary string representing a fully marshalled,
-	    TPM ordered, command body for the TPM policy command.
-	    Therefore to send the command, the implementation simply
-	    marshals the command code and appends this octet string
-	    as the body.
-	  </t>
-	  <t>
-	    Commands which have no body, such as TPM2_AuthVal, MUST be
-	    specified as a zero length OCTET STRING
-	  </t>
-	  <t>
-	    Note that there are some commands for which the simple
-	    body of the TPM policy command does not provide enough
-	    information to execute the policy command.  A classic
-	    example is TPM2_PolicyAuthorize, whose body consists of a
-	    key name, a policyRef nonce and a signature. However, the
-	    implementation needs to know the actual key, not just the
-	    name, to implement the policy.  Commands whose
-	    CommandPolicy must be marshalled differently are noted in
-	    <xref target="policy-exceptions"/>.
+	    The octet string MUST be constructed from the first matching
+	    rule of the following:
+	    <ol type="1">
+	      <li>
+		If the command is listed in <xref
+		target="policy-exceptions"/> this octet string MUST be
+		formatted as that section specifies.
+	      </li>
+	      <li>
+		If the policy command and hash have no inputs (such as
+		for TPM2_AuthVal), this octet string MUST have zero
+		length.
+	      </li>
+	      <li>
+		If the command body and the policy hash take the same
+		elements this octet string MUST correspond to a fully
+		marshalled policy hash order of the elements of the
+		command body.  This is so the policy hash can simply be
+		reconstructed by appending this octet string.  However,
+		there are some commands (such as TPM2_PolicyPCR) where
+		the policy hash order is different from the command body
+		order and the command body must be constructed by
+		reordering this octet string.
+	      </li>
+	      <li>
+		If the inputs to the policy cannot be reordered to form
+		the command body (such as for TPM2_PolicyCounterTimer
+		which hashes all its command body arguments to form the
+		policy input), this octet string MUST be the exact TPM
+		command body.
+	      </li>
+	    </ol>
 	  </t>
 	</section>
       </section>
