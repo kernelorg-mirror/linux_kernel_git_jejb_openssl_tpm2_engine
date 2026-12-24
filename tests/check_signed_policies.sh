@@ -58,8 +58,8 @@ for alg in EC RSA; do
 	${bindir}/signed_tpm2_policy add --policy-name "PCR16-extendx2" --pcr-lock 16 key.tpm policy.key || exit 1
 	${bindir}/signed_tpm2_policy add --policy-name "PCR16-extendx2" --pcr-lock 16 seal.tpm policy.key || exit 1
 	${tss_pcrextend_cmd} -ha 16 -ic aaa
-	${bindir}/signed_tpm2_policy add --policy-name "PCR16-extendx3" --pcr-lock 16 key.tpm policy.key || exit 1
-	${bindir}/signed_tpm2_policy add --policy-name "PCR16-extendx3" --pcr-lock 16 seal.tpm policy.key || exit 1
+	${bindir}/conditional_tpm2_policy add --signed policy.key --policy-name "PCR16-extendx3" --pcr-lock 16 key.tpm || exit 1
+	${bindir}/conditional_tpm2_policy add --signed policy.key --policy-name "PCR16-extendx3" --pcr-lock 16 seal.tpm || exit 1
 	${tss_pcrreset_cmd} -ha 16
 	openssl pkeyutl -sign -in plain.txt $ENGINE $KEYFORM -inkey key.tpm -out tmp.msg && \
 	    openssl pkeyutl -verify -in plain.txt -sigfile tmp.msg -inkey key.pub -pubin || exit 1

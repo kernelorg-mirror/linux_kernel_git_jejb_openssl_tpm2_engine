@@ -30,6 +30,7 @@ TESTS += ../check_null_seed.sh \
 	../restricted_parent.sh \
 	../seal_unseal.sh \
 	../check_signed_policies.sh \
+	../check_or_policies.sh \
 	../check_locality.sh \
 	../check_secret_policies.sh \
 	../attestation.sh \
