@@ -133,6 +133,15 @@ typedef struct {
 	ASN1_OCTET_STRING *privkey;
 } TSSPRIVKEY;
 
+/*
+ * The file structure for loose TPM policies to be constructed
+ * before they're bound to a key using TPM2_PolicyOR
+ */
+typedef struct {
+	ASN1_INTEGER *hash;
+	STACK_OF(TSSAUTHPOLICY) *authPolicy;
+} POLICYFILE;
+
 /* the two type oids are in the TCG namespace 2.23.133; we choose an
  *  unoccupied child (10) for keytype file and two values:
  *    1 : Key that is directly loadable
@@ -152,14 +161,18 @@ typedef struct {
 /* This is the PEM guard tag */
 #define TSSLOADABLE_PEM_STRING "TSS2 KEY BLOB"
 #define TSSPRIVKEY_PEM_STRING "TSS2 PRIVATE KEY"
+#define POLICYFILE_PEM_STRING "POLICY FILE"
 
 DECLARE_ASN1_FUNCTIONS(TSSOPTPOLICY);
 DECLARE_ASN1_FUNCTIONS(TSSAUTHPOLICY);
 DECLARE_ASN1_FUNCTIONS(TSSLOADABLE);
 DECLARE_ASN1_FUNCTIONS(TSSPRIVKEY);
+DECLARE_ASN1_FUNCTIONS(POLICYFILE);
 DECLARE_PEM_write_bio(TSSLOADABLE, TSSLOADABLE);
 DECLARE_PEM_read_bio(TSSLOADABLE, TSSLOADABLE);
 DECLARE_PEM_write_bio(TSSPRIVKEY, TSSPRIVKEY);
 DECLARE_PEM_read_bio(TSSPRIVKEY, TSSPRIVKEY);
+DECLARE_PEM_write_bio(POLICYFILE,POLICYFILE);
+DECLARE_PEM_read_bio(POLICYFILE, POLICYFILE);
 
 #endif
