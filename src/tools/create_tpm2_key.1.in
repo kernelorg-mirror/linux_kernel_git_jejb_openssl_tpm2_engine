@@ -88,6 +88,14 @@ key doesn't have to be the owner of the created tpm key).
 Note that keys created with --signed-policy cannot be used until at
 least one signed policy is added.
 
+[OR policies]
+
+When the option --or-policy <file> is used, it creates a key with
+multiple possible policies to execute.  <file> must be pre-created for
+all the possible conditions using the conditional_tpm2_policy(1) tool.
+The policy hash used to create this file must match the name hash for
+the key.  Once OR policies are added to a key, they become immutable.
+
 [examples]
 
 Create a self-signed cert using the TPM engine:

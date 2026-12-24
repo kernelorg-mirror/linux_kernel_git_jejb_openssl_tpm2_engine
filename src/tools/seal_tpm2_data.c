@@ -26,6 +26,7 @@
 #define OPT_SECRET 0x1fb
 #define OPT_DESCRIPTION 0x1fa
 #define OPT_CREATION 0x1f9
+#define OPT_OR_POLICY 0x1f8
 
 static struct option long_options[] = {
 	{"auth", 0, 0, 'a'},
@@ -45,6 +46,7 @@ static struct option long_options[] = {
 	{"import", 1, 0, 'i'},
 	{"description", 1, 0, OPT_DESCRIPTION },
 	{"creation-data", 1, 0, OPT_CREATION},
+	{"or-policy", 1, 0, OPT_OR_POLICY},
 	{0, 0, 0, 0}
 };
 
@@ -84,10 +86,10 @@ usage(char *argv0)
 		"                                migrated to other systems.\n"
 		"\t-n, --name-scheme <scheme>    name algorithm to use sha1 [sha256] sha384 sha512\n"
 		"\t-x, --pcr-lock <pcrs>         Lock the created key to the specified PCRs\n"
-		"                                By current value.  See PCR VALUES for\n"
-		"                                details about formatting\n"
+		"\t                              By current value.  See PCR VALUES for\n"
+		"\t                              details about formatting\n"
 		"\t--locality <loc>              Can only be unsealed in a set of localities\n"
-		"                                described by the <loc> bitmap\n"
+		"\t                              described by the <loc> bitmap\n"
 		"\t--signed-policy <key>         Add a signed policy directive that allows\n"
 		"\t                              policies signed by the specified public <key>\n"
 		"\t                              to authorize unsealing\n"
@@ -95,12 +97,14 @@ usage(char *argv0)
 		"\t                              Authorization of a different object\n"
 		"\t                              Identified by <handle>.\n"
 		"\t-i, --import <pubkey>         Create an importable key with the outer\n"
-		"                                wrapper encrypted to <pubkey>\n"
+		"\t                              wrapper encrypted to <pubkey>\n"
 		"\t-c, --policy                  Specify a policy for unsealing the data\n"
 		"\t--description <desc>          Specify a description string to be\n"
 		"\t                              embedded in the key file\n"
 		"\t--creation-data <pcrs>        request creation data with the given\n"
-		"\t                              pcr list"
+		"\t                              pcr list\n"
+		"\t--or-policy <file>            Specify a constructed policy file for\n"
+		"\t                              PolicyOR strands\n"
 		"\n"
 		"\n"
 		"Report bugs to " PACKAGE_BUGREPORT "\n",
@@ -160,12 +164,14 @@ int main(int argc, char **argv)
 	TPML_PCR_SELECTION pcr_lock;
 	int has_policy = 0;
 	char *signed_policy = NULL;
+	char *or_policy = NULL;
 	ENCRYPTED_SECRET_2B secret, *enc_secret = NULL;
 	int has_locality = 0, locality = 0;
 	TPML_PCR_SELECTION *creation_pcrs = NULL, tmp_tpml = { 0 };
 	TPM2B_CREATION_DATA creationData;
 	TPMT_TK_CREATION creationTicket;
 	TPML_DIGEST_VALUES *pcrValues = NULL;
+	STACK_OF(TSSAUTHPOLICY) *aps = NULL;
 
 	pcr_lock.count = 0;
 
@@ -251,6 +257,9 @@ int main(int argc, char **argv)
 			tpm2_get_pcr_lock(&tmp_tpml, optarg);
 			creation_pcrs = &tmp_tpml;
 			break;
+		case OPT_OR_POLICY:
+			or_policy = optarg;
+			break;
 		default:
 			printf("Unknown option '%c'\n", c);
 			usage(argv[0]);
@@ -289,8 +298,13 @@ int main(int argc, char **argv)
 		exit(1);
 	}
 
+	if (or_policy && signed_policy) {
+		fprintf(stderr, "Can only specify one of --signed or --or-policy\n");
+		exit(1);
+	}
+
 	if (pcr_lock.count != 0 || policyFilename || signed_policy ||
-	    has_locality)
+	    has_locality || or_policy)
 		has_policy = 1;
 
 	digest.hashAlg = name_alg;
@@ -314,6 +328,11 @@ int main(int argc, char **argv)
 		} else if (signed_policy) {
 			rc = tpm2_add_signed_policy(sk, signed_policy, &digest);
 			reason = "add_signed_policy";
+			if (rc)
+				goto out_free_policy;
+		} else if (or_policy) {
+			rc = tpm2_add_or_policy(sk, or_policy, &digest, &aps);
+			reason = "add_or_policy";
 			if (rc)
 				goto out_free_policy;
 		}
@@ -489,7 +508,7 @@ int main(int argc, char **argv)
 			   privkey, privkey_len,
 			   data_auth == NULL && secret_handle == 0,
 			   parent, sk, 2, enc_secret, description,
-			   &creationData, &creationTicket, pcrValues, NULL);
+			   &creationData, &creationTicket, pcrValues, aps);
 
  out_flush:
 	if (tssContext)

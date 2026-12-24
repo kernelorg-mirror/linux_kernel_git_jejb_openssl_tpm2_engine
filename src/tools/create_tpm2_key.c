@@ -33,6 +33,7 @@
 #define OPT_SECRET 0x1fb
 #define OPT_DESCRIPTION 0x1fa
 #define OPT_CREATION 0x1f9
+#define OPT_OR_POLICY 0x1f8
 
 static struct option long_options[] = {
 	{"auth", 0, 0, 'a'},
@@ -57,6 +58,7 @@ static struct option long_options[] = {
 	{"secret", 1, 0, OPT_SECRET },
 	{"description", 1, 0, OPT_DESCRIPTION},
 	{"creation-data", 1, 0, OPT_CREATION},
+	{"or-policy", 1, 0, OPT_OR_POLICY},
 	/*
 	 * The option --deprecated allows us to create old format keys
 	 * for the purposes of testing.  It should never be used in
@@ -117,7 +119,9 @@ usage(char *argv0)
 		"\t--description <desc>          Specify a description string to be\n"
 		"\t                              embedded in the key file\n"
 		"\t--creation-data <pcrs>        request creation data with the given\n"
-		"\t                              pcr list"
+		"\t                              pcr list\n"
+		"\t--or-policy <file>            Specify a constructed policy file for\n"
+		"\t                              PolicyOR strands\n"
 		"\n"
 		"Report bugs to " PACKAGE_BUGREPORT "\n",
 		argv0);
@@ -483,6 +487,7 @@ int main(int argc, char **argv)
 	PRIVATE_2B *priv;
 	char *key = NULL, *parent_auth = NULL, *import = NULL;
 	char *signed_policy = NULL;
+	char *or_policy = NULL;
 	TPMI_ECC_CURVE ecc = TPM_ECC_NONE;
 	int rsa = -1;
 	uint32_t noda = TPMA_OBJECT_NODA;
@@ -502,6 +507,7 @@ int main(int argc, char **argv)
 	TPM2B_CREATION_DATA creationData;
 	TPMT_TK_CREATION creationTicket;
 	TPML_DIGEST_VALUES *pcrValues = NULL;
+	STACK_OF(TSSAUTHPOLICY) *aps = NULL;
 
 	OpenSSL_add_all_digests();
 	/* may be needed to decrypt the key */
@@ -611,6 +617,9 @@ int main(int argc, char **argv)
 				tpm2_get_pcr_lock(&tmp_tpml, optarg);
 				creation_pcrs = &tmp_tpml;
 				break;
+			case OPT_OR_POLICY:
+				or_policy = optarg;
+				break;
 			default:
 				printf("Unknown option '%c'\n", c);
 				usage(argv[0]);
@@ -675,8 +684,14 @@ int main(int argc, char **argv)
 		exit(1);
 	}
 
+	if (or_policy && signed_policy) {
+		fprintf(stderr, "Can only specify one of --signed or --or-policy\n");
+		exit(1);
+	}
+
+
 	if (pcr_lock.count != 0 || policyFilename || signed_policy ||
-	    has_locality)
+	    has_locality || or_policy)
 		has_policy = 1;
 
 	digest.hashAlg = name_alg;
@@ -699,6 +714,11 @@ int main(int argc, char **argv)
 		} else if (signed_policy) {
 			rc = tpm2_add_signed_policy(sk, signed_policy, &digest);
 			reason = "add_signed_policy";
+			if (rc)
+				goto out_free_policy;
+		} else if (or_policy) {
+			rc = tpm2_add_or_policy(sk, or_policy, &digest, &aps);
+			reason = "add_or_policy";
 			if (rc)
 				goto out_free_policy;
 		}
@@ -1003,7 +1023,7 @@ int main(int argc, char **argv)
 			   privkey, privkey_len,
 			   auth == NULL && secret_handle == 0, parent, sk,
 			   version, enc_secret, description,
-			   &creationData, &creationTicket, pcrValues, NULL);
+			   &creationData, &creationTicket, pcrValues, aps);
 	tpm2_free_policy(sk);
 
 	exit(0);
