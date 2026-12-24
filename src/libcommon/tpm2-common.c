@@ -2609,6 +2609,85 @@ int tpm2_get_signed_policy(char *tpmkey, STACK_OF(TSSAUTHPOLICY) **sk)
 	return 0;
 }
 
+TPM_RC tpm2_new_or_policy(char *file, TSSAUTHPOLICY *ap, TPMT_HA *digest,
+			  int need_auth, int policy_hash)
+{
+	POLICYFILE *pf;
+	const TPM_CC cc = TPM_CC_PolicyOR;
+	TSSOPTPOLICY *policy;
+	TPM_RC rc;
+	BIO *bf;
+	TPML_DIGEST dl = { 0 };
+	BYTE buf[1024];
+	UINT16 written = 0;
+	INT32 size = sizeof(buf);
+	BYTE *buffer = buf;
+
+	bf = BIO_new_file(file, "r");
+	if (!bf) {
+		if (!policy_hash) {
+			fprintf(stderr, "policy hash must be specified for new policy file %s\n", file);
+			return TPM_RC_HASH;
+		}
+		ERR_clear_error();
+		pf = POLICYFILE_new();
+		if (!pf)
+			return TPM_RC_MEMORY;
+
+		pf->hash = ASN1_INTEGER_new();
+		ASN1_INTEGER_set(pf->hash, policy_hash);
+		pf->authPolicy = sk_TSSAUTHPOLICY_new_null();
+	} else {
+		pf = PEM_read_bio_POLICYFILE(bf, NULL, NULL, NULL);
+		if (!pf) {
+			BIO_seek(bf, 0);
+			pf = ASN1_item_d2i_bio(ASN1_ITEM_rptr(POLICYFILE),
+						 bf, NULL);
+		}
+		BIO_free(bf);
+		if (!pf) {
+			fprintf(stderr, "file %s exists but is not a policy file\n", file);
+			return TPM_RC_FAILURE;
+		}
+	}
+
+	if (ASN1_INTEGER_get(pf->hash) != policy_hash) {
+		fprintf(stderr, "policy hash mismatch\n");
+		rc = TPM_RC_HASH;
+		goto out;
+	}
+
+	dl.count = 1;
+	VAL_2B(dl.digests[0], size) = TSS_GetDigestSize(digest->hashAlg);
+	memcpy(VAL_2B(dl.digests[0], buffer), &digest->digest,
+	       VAL_2B(dl.digests[0], size));
+
+	TSS_TPML_DIGEST_Marshal(&dl, &written, &buffer, &size);
+
+	policy = TSSOPTPOLICY_new();
+
+	ASN1_INTEGER_set(policy->CommandCode, cc);
+	ASN1_STRING_set(policy->CommandPolicy, buf, written);
+
+	sk_TSSOPTPOLICY_push(ap->policy, policy);
+	sk_TSSAUTHPOLICY_unshift(pf->authPolicy, ap);
+
+	bf = BIO_new_file(file, "w");
+	if (!bf) {
+		fprintf(stderr, "Failed to open key file %s for writing\n",
+			file);
+		rc = 1;
+		goto out;
+	}
+	PEM_write_bio_POLICYFILE(bf, pf);
+	BIO_free(bf);
+	rc = 0;
+ out:
+	ERR_print_errors_fp(stderr);
+	POLICYFILE_free(pf);
+	return rc;
+}
+
 TPM_RC tpm2_new_signed_policy(char *tpmkey, char *policykey, char *engine,
 			      TSSAUTHPOLICY *ap, TPMT_HA *digest, int need_auth)
 {
