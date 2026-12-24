@@ -2325,7 +2325,8 @@ int tpm2_write_tpmfile(const char *file, BYTE *pubkey, int pubkey_len,
 		       const char *description,
 		       TPM2B_CREATION_DATA *creationData,
 		       TPMT_TK_CREATION *creationTicket,
-		       TPML_DIGEST_VALUES *pcrValues)
+		       TPML_DIGEST_VALUES *pcrValues,
+		       STACK_OF(TSSAUTHPOLICY) *aps)
 {
 	union {
 		TSSLOADABLE tssl;
@@ -2403,6 +2404,10 @@ int tpm2_write_tpmfile(const char *file, BYTE *pubkey, int pubkey_len,
 			cd.pcrs = ASN1_OCTET_STRING_new();
 			ASN1_STRING_set(cd.pcrs, buf, written);
 			k.tpk.creation = &cd;
+		}
+
+		if (aps) {
+			k.tpk.authPolicy = aps;
 		}
 
 		/* standard requires true or not present */
@@ -3116,6 +3121,113 @@ void tpm2_add_locality(STACK_OF(TSSOPTPOLICY) *sk, UINT8 locality,
 			  TSS_GetDigestSize(digest->hashAlg),
 			  (uint8_t *)&digest->digest,
 			  written, buf, 0, NULL);
+}
+
+TPM_RC tpm2_add_or_policy(STACK_OF(TSSOPTPOLICY) *sk, char *file,
+			  TPMT_HA *digest, STACK_OF(TSSAUTHPOLICY) **aps)
+{
+	POLICYFILE *pf;
+	const TPM_CC cc = TPM_CC_PolicyOR;
+	TSSOPTPOLICY *policy;
+	TPM_RC rc = NOT_TPM_ERROR;
+	BIO *bf;
+	int num_policies;
+	int i,j;
+	TPML_DIGEST dl = { 0 };
+	BYTE buf[1024];
+	BYTE *buffer;
+	INT32 size;
+	UINT16 written = 0;
+
+	bf = BIO_new_file(file, "r");
+	if (!bf) {
+		fprintf(stderr, "Unable to read policy file %s\n", file);
+		return rc;
+	}
+	pf = PEM_read_bio_POLICYFILE(bf, NULL, NULL, NULL);
+	if (!pf) {
+		BIO_seek(bf, 0);
+		pf = ASN1_item_d2i_bio(ASN1_ITEM_rptr(POLICYFILE),
+				       bf, NULL);
+	}
+	BIO_free(bf);
+	if (!pf) {
+		fprintf(stderr, "file %s exists but is not a policy file\n", file);
+		return rc;
+	}
+	if (!pf->authPolicy || sk_TSSAUTHPOLICY_num(pf->authPolicy) == 0) {
+		fprintf(stderr, "Policy file %s has no usable policies\n", file);
+		return rc;
+	}
+	if (ASN1_INTEGER_get(pf->hash) != name_alg) {
+		fprintf(stderr, "Policy file %s has the wrong hash algorithm\n",
+			file);
+		return rc;
+	}
+	num_policies = sk_TSSAUTHPOLICY_num(pf->authPolicy);
+
+	for (i = 0; i < num_policies; i++) {
+		TSSAUTHPOLICY *ap = sk_TSSAUTHPOLICY_value(pf->authPolicy, i);
+		int commands;
+
+		if (!ap)
+			return rc;
+
+		commands = sk_TSSOPTPOLICY_num(ap->policy);
+		for (j = 0; j < commands; j++) {
+			TSSOPTPOLICY *p = sk_TSSOPTPOLICY_value(ap->policy, j);
+			TPML_DIGEST l = { 0 };
+			INT32 size = p->CommandPolicy->length;
+			BYTE *buffer = p->CommandPolicy->data;
+
+			if (ASN1_INTEGER_get(p->CommandCode) != cc)
+				continue;
+
+			TPML_DIGEST_Unmarshal(&l, &buffer, &size, 0);
+			if (l.count != 1) {
+				fprintf(stderr, "Error in policy file, digests for OR %d not 1\n", l.count);
+				return rc;
+			}
+			dl.digests[dl.count++] = l.digests[0];
+		}
+	}
+
+	size = sizeof(buf);
+	buffer = buf;
+
+	TSS_TPM_CC_Marshal(&cc, &written, &buffer, &size);
+	TSS_TPML_DIGEST_Marshal(&dl, &written, &buffer, &size);
+
+	policy = TSSOPTPOLICY_new();
+
+	ASN1_INTEGER_set(policy->CommandCode, cc);
+	ASN1_STRING_set(policy->CommandPolicy, buf + 4, written - 4);
+	sk_TSSOPTPOLICY_push(sk, policy);
+
+	/*
+	 * to calculate the policy hash, the digests have to
+	 * be laid end to end without the sizes (skipping the marshalled CC)
+	 */
+	for (i = 0, written = 0; i < dl.count; i++) {
+		memcpy(buf + written + 4, VAL_2B(dl.digests[i], buffer),
+		       VAL_2B(dl.digests[i], size));
+		written += VAL_2B(dl.digests[i], size);
+	}
+
+	TSS_Hash_Generate(digest,
+			  TSS_GetDigestSize(digest->hashAlg),
+			  (uint8_t *)&digest->digest,
+			  4, buf, /* CC */
+			  written, buf + 4,	/* digests */
+			  0, NULL);
+
+	*aps = sk_TSSAUTHPOLICY_dup(pf->authPolicy);
+	/* dup does not duplicate elements so transfer ownership */
+	sk_TSSAUTHPOLICY_zero(pf->authPolicy);
+
+	POLICYFILE_free(pf);
+
+	return 0;
 }
 
 TPM_RC tpm2_add_signed_policy(STACK_OF(TSSOPTPOLICY) *sk, char *key_file,

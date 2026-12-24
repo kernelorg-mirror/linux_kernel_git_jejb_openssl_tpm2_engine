@@ -489,7 +489,7 @@ int main(int argc, char **argv)
 			   privkey, privkey_len,
 			   data_auth == NULL && secret_handle == 0,
 			   parent, sk, 2, enc_secret, description,
-			   &creationData, &creationTicket, pcrValues);
+			   &creationData, &creationTicket, pcrValues, NULL);
 
  out_flush:
 	if (tssContext)

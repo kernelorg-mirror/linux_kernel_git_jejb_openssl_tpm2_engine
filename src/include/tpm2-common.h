@@ -104,7 +104,8 @@ int tpm2_write_tpmfile(const char *file, BYTE *pubkey, int pubkey_len,
 		       const char *description,
 		       TPM2B_CREATION_DATA *creationData,
 		       TPMT_TK_CREATION *creationTicket,
-		       TPML_DIGEST_VALUES *pcrValues);
+		       TPML_DIGEST_VALUES *pcrValues,
+		       STACK_OF(TSSAUTHPOLICY) *aps);
 TPM_RC tpm2_parse_policy_file(const char *policy_file,
 			      STACK_OF(TSSOPTPOLICY) *sk,
 			      char *auth, TPMT_HA *digest);
@@ -125,6 +126,8 @@ TPM_RC openssl_to_tpm_public_rsa(TPMT_PUBLIC *pub, EVP_PKEY *pkey);
 TPM_RC openssl_to_tpm_public(TPM2B_PUBLIC *pub, EVP_PKEY *pkey);
 void openssl_print_errors();
 TPM_RC tpm2_ObjectPublic_GetName(NAME_2B *name,	 TPMT_PUBLIC *tpmtPublic);
+TPM_RC tpm2_add_or_policy(STACK_OF(TSSOPTPOLICY) *sk, char *file,
+			  TPMT_HA *digest, STACK_OF(TSSAUTHPOLICY) **aps);
 TPM_RC tpm2_add_signed_policy(STACK_OF(TSSOPTPOLICY) *sk, char *key_file,
 			      TPMT_HA *digest);
 TPM_RC tpm2_new_or_policy(char *file, TSSAUTHPOLICY *ap, TPMT_HA *digest,

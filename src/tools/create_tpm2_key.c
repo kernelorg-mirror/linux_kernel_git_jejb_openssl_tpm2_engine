@@ -1003,7 +1003,7 @@ int main(int argc, char **argv)
 			   privkey, privkey_len,
 			   auth == NULL && secret_handle == 0, parent, sk,
 			   version, enc_secret, description,
-			   &creationData, &creationTicket, pcrValues);
+			   &creationData, &creationTicket, pcrValues, NULL);
 	tpm2_free_policy(sk);
 
 	exit(0);
