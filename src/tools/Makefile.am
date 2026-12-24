@@ -1,10 +1,10 @@
 if NATIVE_BUILD
 EXTRA_DIST = create_tpm2_key.1 load_tpm2_key.1 seal_tpm2_data.1 \
-	unseal_tpm2_data.1 signed_tpm2_policy.1 openssl_tpm2_engine.7 \
+	unseal_tpm2_data.1 conditional_tpm2_policy.1 openssl_tpm2_engine.7 \
 	attest_tpm2_primary.1
 
 man1_MANS = create_tpm2_key.1 load_tpm2_key.1 seal_tpm2_data.1 \
-	unseal_tpm2_data.1 signed_tpm2_policy.1 attest_tpm2_primary.1
+	unseal_tpm2_data.1 conditional_tpm2_policy.1 attest_tpm2_primary.1
 man7_MANS = openssl_tpm2_engine.7
 
 CLEANFILES = $(man1_MANS)
@@ -13,7 +13,7 @@ endif
 AM_CPPFLAGS = -I ../include ${DEPRECATION}
 
 bin_PROGRAMS=create_tpm2_key load_tpm2_key seal_tpm2_data unseal_tpm2_data \
-	signed_tpm2_policy attest_tpm2_primary
+	conditional_tpm2_policy attest_tpm2_primary
 COMMONLIB = ../libcommon/libcommon.a
 
 create_tpm2_key_SOURCES=create_tpm2_key.c
@@ -32,13 +32,27 @@ unseal_tpm2_data_SOURCES=unseal_tpm2_data.c
 unseal_tpm2_data_LDADD=${COMMONLIB} ${DEPS_LIBS}
 unseal_tpm2_data_CFLAGS=${DEPS_CFLAGS}
 
-signed_tpm2_policy_SOURCES=signed_tpm2_policy.c
-signed_tpm2_policy_LDADD=${COMMONLIB} ${DEPS_LIBS}
-signed_tpm2_policy_CFLAGS=${DEPS_CFLAGS}
+conditional_tpm2_policy_SOURCES=conditional_tpm2_policy.c
+conditional_tpm2_policy_LDADD=${COMMONLIB} ${DEPS_LIBS}
+conditional_tpm2_policy_CFLAGS=${DEPS_CFLAGS}
 
 attest_tpm2_primary_SOURCES=attest_tpm2_primary.c
 attest_tpm2_primary_LDADD=${COMMONLIB} ${DEPS_LIBS}
 attest_tpm2_primary_CFLAGS=${DEPS_CFLAGS}
+
+all-local: signed_tpm2_policy
+
+signed_tpm2_policy: conditional_tpm2_policy
+	rm -f $@ && ln $< $@
+
+install-exec-hook:
+	cd $(DESTDIR)$(bindir) && rm -f signed_tpm2_policy && \
+	ln conditional_tpm2_policy signed_tpm2_policy
+
+uninstall-hook:
+	rm -f $(DESTDIR)$(bindir)/signed_tpm2_policy
+
+CLEANFILES = signed_tpm2_policy ${EXTRA_DIST}
 
 $(builddir)/%.1: $(srcdir)/%.1.in $(builddir)/%
 	$(HELP2MAN) --no-info -i $< -o $@ $(builddir)/$*
