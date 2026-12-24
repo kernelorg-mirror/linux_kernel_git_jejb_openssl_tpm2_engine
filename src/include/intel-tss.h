@@ -49,6 +49,7 @@
 #define TPM_RC_POLICY		TPM2_RC_POLICY
 #define TPM_RC_FAILURE		TPM2_RC_FAILURE
 #define TPM_RC_MEMORY		TPM2_RC_MEMORY
+#define TPM_RC_HASH		TPM2_RC_HASH
 
 #define RC_VER1			TPM2_RC_VER1
 #define RC_FMT1			TPM2_RC_FMT1
@@ -72,6 +73,7 @@
 #define TPM_CC_PolicyAuthorize	TPM2_CC_PolicyAuthorize
 #define TPM_CC_PolicyLocality	TPM2_CC_PolicyLocality
 #define TPM_CC_PolicySecret	TPM2_CC_PolicySecret
+#define TPM_CC_PolicyOR		TPM2_CC_PolicyOR
 
 #define TPM_ST_HASHCHECK	TPM2_ST_HASHCHECK
 #define TPM_ST_ATTEST_CERTIFY	TPM2_ST_ATTEST_CERTIFY
@@ -205,6 +207,7 @@ TSS_CONVERT_MARSHAL(TPM_HANDLE, *)
 TSS_CONVERT_MARSHAL(TPM2B_CREATION_DATA, )
 TSS_CONVERT_MARSHAL(TPMT_TK_CREATION, )
 TSS_CONVERT_MARSHAL(TPML_DIGEST_VALUES, )
+TSS_CONVERT_MARSHAL(TPML_DIGEST, )
 
 TSS_CONVERT_UNMARSHAL(TPMS_ATTEST, )
 TSS_CONVERT_UNMARSHAL(TPML_PCR_SELECTION, )
@@ -216,6 +219,23 @@ TSS_CONVERT_UNMARSHAL(UINT32, )
 TSS_CONVERT_UNMARSHAL(TPM2B_DIGEST, )
 TSS_CONVERT_UNMARSHAL(TPM2B_NAME, )
 TSS_CONVERT_UNMARSHAL(TPMT_SIGNATURE, X)
+
+/* DIGEST Unmarshal is special, since it takes an extra argument */
+static inline TPM_RC
+TPML_DIGEST_Unmarshal(TPML_DIGEST *dest, BYTE **buffer, INT32 *size,
+		      UINT32 count)
+{
+	size_t offset = 0;
+	TPM_RC rc;
+
+	memset(dest, 0, sizeof(TPML_DIGEST));
+	rc = Tss2_MU_TPML_DIGEST_Unmarshal(*buffer, *size, &offset, dest);
+
+	*buffer += offset;
+	*size -= offset;
+
+	return rc;
+}
 
 #define ARRAY_SIZE(A) (sizeof(A)/sizeof(A[0]))
 
