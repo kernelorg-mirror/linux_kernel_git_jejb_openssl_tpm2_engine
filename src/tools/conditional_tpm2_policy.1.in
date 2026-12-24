@@ -1,12 +1,18 @@
 [name]
-signed_tpm2_policy - add, remove and list signed policies
+conditional_tpm2_policy - add, remove and list signed policies
 
 [description]
 
-<cmd> is one of add, rm or ls and [arg] is the private key for the add
-command or the policy number for the rm command.
+<cmd> is one of add, rm or ls and <tpmkey> is the private key or
+<policy> file for the add or ls.  For the add command the policy type
+must now be specified
 
+ conditional_tpm2_policy add --or ... <policy>
 
+ conditional_tpm2_policy add --signed signing-key.pem ... <tmpkey>
+
+Only the rm command takes the optional [arg] which specifies the policy
+by number to remove.
 
 [PCR Values]
 
@@ -34,22 +40,34 @@ request a single password, keys with a --secret policy may not
 additionally have an --auth option to also require passing in the
 password embedded in the key.
 
+[OR and Policy Files]
+
+Since OR policies can only be attached to keys when they are complete,
+using a policy file (which gives a list of conditional policies only) to
+construct OR policy allows this to be built in stages before being
+attached to the key.  If the policy file is newly created by and add,
+the policy hash must be specified and becomes the hash for all
+subsequent policies added to the file.  When attaching a complete OR
+policy file to a key or sealed data, the name hash must match the policy
+hash.
+
 [examples]
 
 list all signed policies:
 
-    signed_tpm2_policy ls key.tpm
+    conditional_tpm2_policy ls key.tpm
 
-The output is a numbered list of policies (with optional names)
+The output is a numbered list of policies with optional names and
+reduced command mnemonics.
 
 remove the first policy
 
-    signed_tpm2_policy rm key.tpm 1
+    conditional_tpm2_policy rm key.tpm 1
 
 add a new policy with name 'thispolicy' locked to pcr16 using the
 private policy.key:
 
-    signed_tpm2_policy add --name thispolicy --pcr-lock sha256:16 key.tmp policy.key
+    conditional_tpm2_policy add --signed policy.key --name thispolicy --pcr-lock sha256:16 key.tmp
 
 [see also]
 

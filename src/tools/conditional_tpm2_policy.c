@@ -29,6 +29,9 @@
 #define OPT_SIGNED_POLICY 0x1fd
 #define OPT_LOCALITY 0x1fc
 #define OPT_SECRET 0x1fb
+#define OPT_POLICY_HASH 0x1fa
+#define OPT_ADD_OR 0x1f9
+#define OPT_ADD_SIGNED 0x1f8
 
 static struct option long_options[] = {
 	{"auth", 0, 0, 'a'},
@@ -41,24 +44,36 @@ static struct option long_options[] = {
 	{"key-policy", 1, 0, 'c'},
 	{"engine", 1, 0, 'e'},
 	{"policy-name", 1, 0, 'n'},
+	{"or", 0, 0, OPT_ADD_OR},
+	{"signed", 1, 0, OPT_ADD_SIGNED},
+	{"policy-hash", 1, 0, OPT_POLICY_HASH},
 	{0, 0, 0, 0}
+};
+
+static const char *mnemonic[] = {
+	[TPM_CC_PolicyPCR] = "PCR",
+	[TPM_CC_PolicyAuthValue] = "PWD",
+	[TPM_CC_PolicyCounterTimer] = "CNT",
+	[TPM_CC_PolicyAuthorize] = "signed",
+	[TPM_CC_PolicyOR] = "OR",
+	[TPM_CC_PolicySecret] = "SEC",
 };
 
 void
 usage(char *argv0)
 {
-	fprintf(stdout, "Usage: %s <cmd> [options] <tpmkey> [<arg>]\n\n"
+	fprintf(stdout, "Usage: %s <cmd> [options] {<tpmkey>|<policy>} [arg]\n\n"
 		"Options:\n"
 		"\t-a, --auth                    require a password for the key [NO]\n"
 		"\t-h, --help                    print this help message\n"
 		"\t-c, --key-policy <pubkey>     Specify a policy for the TPM key\n"
 		"\t-i, --import <pubkey>         Create an importable key with the outer\n"
-		"                                wrapper encrypted to <pubkey>\n"
+		"\t                              wrapper encrypted to <pubkey>\n"
 		"\t-x, --pcr-lock <pcrs>         Lock the created key to the specified PCRs\n"
-		"                                By current value.  See PCR VALUES for\n"
-		"                                details about formatting\n"
+		"\t                              By current value.  See PCR VALUES for\n"
+		"\t                              details about formatting\n"
 		"\t--locality <loc>              Can only be used in a set of localities\n"
-		"                                described by the <loc> bitmap\n"
+		"\t                              described by the <loc> bitmap\n"
 		"\t--signed-policy <key>         Add a signed policy directive that allows\n"
 		"\t                              policies signed by the specified public <key>\n"
 		"\t                              to authorize use of the key\n"
@@ -66,10 +81,45 @@ usage(char *argv0)
 		"\t                              Authorization of a different object\n"
 		"\t                              Identified by <handle>.\n"
 		"\t-n, --policy-name <name>      Optional name to annotate the policy with\n"
+		"\t--or                          Tells add command to create or add to  an\n"
+		"\t                              OR <policy> file.\n"
+		"\t--policy-hash <hash>          Tells a new <policy> file what policy hash\n"
+		"\t                              to use.\n"
+		"\t--signed <key>                Tells the add command to add a signed policy\n"
+		"\t                              to an existing <tpmkey>."
 		"\n"
 		"Report bugs to " PACKAGE_BUGREPORT "\n",
 		argv0);
 	exit(-1);
+}
+
+static TPM_ALG_ID
+tpm2_get_policy_alg(char *file, STACK_OF(TSSAUTHPOLICY) **aps)
+{
+	POLICYFILE *pf;
+	BIO *bf;
+	int hash;
+
+	bf = BIO_new_file(file, "r");
+	if (!bf)
+		return 0;
+
+	pf = PEM_read_bio_POLICYFILE(bf, NULL, NULL, NULL);
+	if (!pf) {
+		BIO_seek(bf, 0);
+		pf = ASN1_item_d2i_bio(ASN1_ITEM_rptr(POLICYFILE),
+				       bf, NULL);
+	}
+	BIO_free(bf);
+	if (!pf)
+		return 0;
+	hash = ASN1_INTEGER_get(pf->hash);
+	if (aps) {
+		*aps= sk_TSSAUTHPOLICY_dup(pf->authPolicy);
+		sk_TSSAUTHPOLICY_zero(pf->authPolicy);
+	}
+	POLICYFILE_free(pf);
+	return hash;
 }
 
 static TPM_ALG_ID
@@ -108,8 +158,8 @@ tpm2_get_name_alg(const char *tpmkey)
 int main(int argc, char **argv)
 {
 	char *filename, *policyFilename = NULL, *policy_name = NULL,
-		*policy_signing_key;
-	int option_index, c, auth = 0, i;
+		*policy_signing_key = NULL;
+	int option_index, c, auth = 0, i, j;
 	const char *reason = NULL;
 	TPM_RC rc;
 	char *engine = NULL;
@@ -121,6 +171,8 @@ int main(int argc, char **argv)
 	int has_locality = 0;
 	int locality = 0;
 	int secret_handle = 0;
+	int or_policy = 0;
+	int hash_alg;
 	STACK_OF(TSSAUTHPOLICY) *sk;
 	enum cmd {
 		CMD_ADD = 0,
@@ -133,7 +185,9 @@ int main(int argc, char **argv)
 		[CMD_LS] = "ls",
 		[CMD_RM] = "rm",
 	};
-	char *argv0 = argv[0];
+	char *argv0 = basename(argv[0]);
+
+	name_alg = 0;
 
 	OpenSSL_add_all_digests();
 	/* may be needed to decrypt the key */
@@ -151,6 +205,12 @@ int main(int argc, char **argv)
 	}
 	argc--;
 	argv++;
+
+	if (cmd == CMD_ADD && strcmp(argv0, "signed_tpm2_policy") == 0) {
+		/* set up for legacy processing */
+		policy_signing_key = argv[argc - 1];
+		argc--;
+	}
 
 	while (cmd == CMD_ADD) {
 		option_index = 0;
@@ -185,6 +245,12 @@ int main(int argc, char **argv)
 			case 'n':
 				policy_name = optarg;
 				break;
+			case OPT_ADD_OR:
+				or_policy = 1;
+				break;
+			case OPT_ADD_SIGNED:
+				policy_signing_key = optarg;
+				break;
 			case OPT_SIGNED_POLICY:
 				signed_policy = optarg;
 				break;
@@ -195,6 +261,21 @@ int main(int argc, char **argv)
 			case OPT_SECRET:
 				secret_handle = strtoul(optarg, NULL, 0);
 				break;
+			case OPT_POLICY_HASH:
+				if (!strcasecmp("sha1", optarg)) {
+					name_alg = TPM_ALG_SHA1;
+				} else if (!strcasecmp("sha256", optarg)) {
+					name_alg = TPM_ALG_SHA256;
+				} else if (!strcasecmp("sha384", optarg)) {
+					name_alg = TPM_ALG_SHA384;
+#ifdef TPM_ALG_SHA512
+				} else if (!strcasecmp("sha512", optarg)) {
+					name_alg = TPM_ALG_SHA512;
+#endif
+				} else {
+					usage(argv[0]);
+				}
+				break;
 			default:
 				printf("Unknown option '%c'\n", c);
 				usage(argv0);
@@ -202,8 +283,8 @@ int main(int argc, char **argv)
 		}
 	}
 
-	if (((cmd == CMD_RM || cmd == CMD_ADD) && optind != argc - 2) ||
-	    (cmd == CMD_LS && optind != argc - 1)) {
+	if ((cmd == CMD_RM && optind != argc - 2) ||
+	    ((cmd == CMD_LS || cmd == CMD_ADD) && optind != argc - 1)) {
 		fprintf(stderr, "Incorrect number of arguments\n");
 		usage(argv0);
 	}
@@ -215,15 +296,31 @@ int main(int argc, char **argv)
 
 	switch(cmd) {
 	case CMD_ADD:
-		filename = argv[argc - 2];
-		policy_signing_key = argv[argc - 1];
+		filename = argv[argc - 1];
 
-		if (optind < argc - 2) {
+		if (optind < argc - 1) {
 			printf("Unexpected additional arguments\n");
 			usage(argv0);
 		}
 
-		name_alg = tpm2_get_name_alg(filename);
+		if (or_policy)
+			hash_alg = tpm2_get_policy_alg(filename, NULL);
+		else if (policy_signing_key && !or_policy)
+			hash_alg = tpm2_get_name_alg(filename);
+		else {
+			fprintf(stderr, "must have only one of --or or --signed\n");
+			usage(argv0);
+		}
+		if (!name_alg) {
+			if (!hash_alg) {
+				fprintf(stderr, "Policy hash must be specified\n");
+				exit(1);
+			}
+			name_alg = hash_alg;
+		} else if (hash_alg && hash_alg != name_alg) {
+			fprintf(stderr, "Specified policy hash doesn't match file\n");
+			exit(1);
+		}
 		digest.hashAlg = name_alg;
 		size  = TSS_GetDigestSize(digest.hashAlg);
 		memset((uint8_t *)&digest.digest, 0, size);
@@ -301,10 +398,13 @@ int main(int argc, char **argv)
 			}
 		}
 
-
-		rc = tpm2_new_signed_policy(filename, policy_signing_key,
-					    engine, ap, &digest,
-					    auth || secret_handle);
+		if (or_policy)
+			rc = tpm2_new_or_policy(filename, ap, &digest,
+						auth || secret_handle, name_alg);
+		else
+			rc = tpm2_new_signed_policy(filename, policy_signing_key,
+						    engine, ap, &digest,
+						    auth || secret_handle);
 		if (rc == 0)
 			exit(0);
 
@@ -326,23 +426,36 @@ int main(int argc, char **argv)
 	case CMD_LS:
 		filename = argv[argc - 1];
 
-		rc = tpm2_get_signed_policy(filename, &sk);
-		if (rc)
-			exit(1);
+		hash_alg = tpm2_get_policy_alg(filename, &sk);
+		if (!hash_alg) {
+			rc = tpm2_get_signed_policy(filename, &sk);
+			if (rc)
+				exit(1);
+		}
 		if (!sk || sk_TSSAUTHPOLICY_num(sk) <=0 ) {
 			printf("Key has no signed policies\n");
 			sk_TSSAUTHPOLICY_free(sk);
 			exit(0);
 		}
-		printf("Policy  Name\n");
+		if (hash_alg)
+			printf("Policy hash: 0x%x\n", hash_alg);
+		printf("Policy  Name       Commands\n");
 		for (i = 0; i < sk_TSSAUTHPOLICY_num(sk); i++) {
 			TSSAUTHPOLICY *ap = sk_TSSAUTHPOLICY_value(sk, i);
 			int sz = ap->name ? ap->name->length : 0;
 			char *name = ap->name ? (char *)ap->name->data : "";
-			if (sz)
-				printf("%6d  %*s\n", i+1, sz, name);
-			else
-				printf("%6d\n", i+1);
+			if (sz) {
+				printf("%6d  %*s", i+1, sz, name);
+				printf("%*s", sz < 10 ? 10-sz : 0, "");
+			} else
+				printf("%6d        ", i+1);
+			for (j = 0; j < sk_TSSOPTPOLICY_num(ap->policy); j ++) {
+				TSSOPTPOLICY *p = sk_TSSOPTPOLICY_value(ap->policy, j);
+				int cc = ASN1_INTEGER_get(p->CommandCode);
+
+				printf(" %s", mnemonic[cc]);
+			}
+			printf("\n");
 		}
 		sk_TSSAUTHPOLICY_pop_free(sk, TSSAUTHPOLICY_free);
 		exit(0);
