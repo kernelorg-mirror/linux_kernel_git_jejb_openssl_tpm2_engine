@@ -1200,6 +1200,10 @@ static TPM_RC tpm2_try_policy(TSS_CONTEXT *tssContext, TPM_HANDLE handle,
 			TPMT_TK_VERIFIED ticket;
 			NAME_2B name;
 
+			/* only process at end */
+			if (i == 0)
+				break;
+
 			rc = TPM2B_PUBLIC_Unmarshal(&pub, &policy, &size, FALSE);
 			if (rc)
 				goto unmarshal_failure;
@@ -1237,6 +1241,20 @@ static TPM_RC tpm2_try_policy(TSS_CONTEXT *tssContext, TPM_HANDLE handle,
 			rc = tpm2_PolicyAuthorize(tssContext, handle, &policyHash, &nonce, &name, &ticket);
 			if (rc)
 				sprintf(reason, "PolicyAuthorize failed");
+
+			break;
+		}
+		case TPM_CC_PolicyOR: {
+			TPML_DIGEST dl;
+
+			/* only process if first */
+			if (i != 0)
+				break;
+
+			rc = TPML_DIGEST_Unmarshal(&dl, &policy, &size, 1);
+			if (rc)
+				goto unmarshal_failure;
+			rc = tpm2_PolicyOR(tssContext, handle, &dl);
 
 			break;
 		}
@@ -1317,8 +1335,15 @@ TPM_RC tpm2_init_session(TSS_CONTEXT *tssContext, TPM_HANDLE handle,
 	int num_commands;
 	struct policy_command *commands;
 	char prefix[128];
-	TPM_RC rc;
+	TPM_RC rc = 0;
 	TPM_ALG_ID name_alg = app_data->Public.publicArea.nameAlg;
+	TPM_CC match;
+	int cond = 0;
+	static const char *cond_name[] = {
+		"",
+		"signed",
+		"OR",
+	};
 
 	*auth = app_data->auth;
 
@@ -1331,20 +1356,29 @@ TPM_RC tpm2_init_session(TSS_CONTEXT *tssContext, TPM_HANDLE handle,
 	commands = app_data->pols[0].commands;
 	num_commands = app_data->pols[0].num_commands;
 
-	if (app_data->num_pols > 1 &&
-	    commands[0].code == TPM_CC_PolicyAuthorize) {
+	if (commands[0].code == TPM_CC_PolicyAuthorize)
+		cond = 1;
+	else if (commands[0].code == TPM_CC_PolicyOR)
+		cond = 2;
+	match = commands[0].code;
+
+	if (app_data->num_pols > 1 && cond) {
 		int i;
 
-		commands++;
-		num_commands--;
 		for (i = 1; i < app_data->num_pols; i++) {
 			struct policies *pols = &app_data->pols[i];
 
+			/* FIXME should match on more than CC */
+			if (pols->commands[pols->num_commands - 1].code !=
+			    match)
+				continue;
+
 			if (pols->name)
-				sprintf(prefix, "Signed Policy %d (%s) ", i,
-					pols->name);
+				sprintf(prefix, "%s Policy %d (%s) ",
+					cond_name[cond], i, pols->name);
 			else
-				sprintf(prefix, "Signed policy %d ", i);
+				sprintf(prefix, "%s policy %d ",
+					cond_name[cond], i);
 
 			rc = tpm2_PolicyRestart(tssContext, handle);
 			if (rc != TPM_RC_SUCCESS)
@@ -1682,15 +1716,17 @@ static int tpm2_engine_load_key_policy(struct app_data *app_data,
 	TSSOPTPOLICY *policy;
 	int i, len;
 	int num_policies = 1, num_commands;
+	int cc;
 
 	num_commands = sk_TSSOPTPOLICY_num(st_policy);
 	if (num_commands <= 0)
 		return 1;
 
 	policy = sk_TSSOPTPOLICY_value(st_policy, 0);
-	if (ASN1_INTEGER_get(policy->CommandCode) == TPM_CC_PolicyAuthorize
+	cc = ASN1_INTEGER_get(policy->CommandCode);
+	if ((cc == TPM_CC_PolicyAuthorize || cc == TPM_CC_PolicyOR)
 	    && auth_policy == NULL) {
-		fprintf(stderr, "Key unusable (no signed policies)\n");
+		fprintf(stderr, "Key unusable (no conditional policies)\n");
 		return 0;
 	}
 
